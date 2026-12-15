@@ -25,4 +25,21 @@ class AndroidCompatibilityTest {
         val output=java.io.File("build/badge-fixture.swb");output.parentFile?.mkdirs();output.writeBytes(bytes)
         image.recycle()
     }
+    @Test @Config(sdk=[31]) fun automaticReconnectKeepsTheForegroundService() {
+        val application=androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val connection=dev.m5stopwatch.modular.transport.BleConnection(application)
+        val shadow=org.robolectric.Shadows.shadowOf(application)
+        connection.connect("00:11:22:33:44:55")
+        assertNotNull(shadow.nextStartedService)
+        val gatt=org.robolectric.util.ReflectionHelpers.getField<android.bluetooth.BluetoothGatt>(connection,"gatt")
+        assertNotNull(gatt)
+        val callback=org.robolectric.util.ReflectionHelpers.getField<android.bluetooth.BluetoothGattCallback>(connection,"callback")
+        callback.onConnectionStateChange(gatt,0,android.bluetooth.BluetoothProfile.STATE_DISCONNECTED)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertNull(shadow.nextStoppedService)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        assertNull(shadow.nextStartedService)
+        connection.disconnect()
+        assertNotNull(shadow.nextStoppedService)
+    }
 }

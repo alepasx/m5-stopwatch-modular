@@ -76,18 +76,20 @@ class BleConnection(private val context: Context) {
     init { if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(bondReceiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), Context.RECEIVER_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") context.registerReceiver(bondReceiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)) }
     fun connect(address: String, automatic: Boolean=false) {
         if(!automatic) retryCount=0
-        disconnect(); selectedAddress = address; reconnect = true; stopScan(); update("Connecting…")
-        context.startForegroundService(Intent(context, ConnectionService::class.java))
+        disconnect(stopForeground=false); selectedAddress = address; reconnect = true; stopScan(); update("Connecting…")
+        // Keep the existing foreground service through automatic reconnects. Restarting
+        // it from a background GATT callback is restricted on Android 12 and newer.
+        if(!automatic) context.startForegroundService(Intent(context, ConnectionService::class.java))
         val device = adapter.getRemoteDevice(address)
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
         timeout = Runnable { if (!state.value.connected) { reconnect = false; disconnect(); update("Connection timed out. Check pairing on the M5.") } }.also { handler.postDelayed(it, 45_000) }
     }
-    fun disconnect() {
+    fun disconnect(stopForeground: Boolean=true) {
         generation++;reconnect = false; timeout?.let { handler.removeCallbacks(it) };timeout = null
         gatt?.disconnect();gatt?.close();gatt = null;rx = null;tx = null;framer.reset();mtu = 23
         requests.values.forEach { it.completeExceptionally(IllegalStateException("Device disconnected")) };requests.clear()
         writeCompletion?.completeExceptionally(IllegalStateException("Device disconnected"));writeCompletion = null
-        update("Disconnected");context.stopService(Intent(context, ConnectionService::class.java))
+        update("Disconnected");if(stopForeground) context.stopService(Intent(context, ConnectionService::class.java))
     }
     suspend fun request(op: String, data: JSONObject = JSONObject()): JSONObject = requestLock.withLock {
         check(state.value.connected) { "Connect your StopWatch first" }
@@ -128,7 +130,7 @@ class BleConnection(private val context: Context) {
                 if (!g.requestMtu(517)) prepare(g)
             } else {
                 val retry = reconnect && retryCount<3;val address = selectedAddress
-                disconnect();update("Connection lost ($status)")
+                disconnect(stopForeground=!retry);update("Connection lost ($status)")
                 if (retry && address != null) { retryCount++;val expected=generation;handler.postDelayed({ if(generation==expected) connect(address,true) },3_000L*retryCount) }
             }
         } }
@@ -145,7 +147,7 @@ class BleConnection(private val context: Context) {
         } }
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) { handler.post {
             if (g != gatt) return@post
-            if (status == 0) { timeout?.let { handler.removeCallbacks(it) };update("Connected securely", true) }
+            if (status == 0) { retryCount=0;timeout?.let { handler.removeCallbacks(it) };update("Connected securely", true) }
             else { disconnect();update("Pairing or subscription failed ($status)") }
         } }
         override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) { if (g == gatt) { if (status == 0) writeCompletion?.complete(Unit) else writeCompletion?.completeExceptionally(IllegalStateException("BLE write failed ($status)")) } }

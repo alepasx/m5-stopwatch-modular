@@ -21,7 +21,7 @@ Version: `0.1.0-alpha.1`. Scope: C152 firmware, Android 9+ companion, configurab
 - 13 portable C++ regression executables pass with address/undefined-behavior sanitizers, including weekly alarms and badge publication failure/reset boundaries.
 - Firmware QR layout/encoding test passes: URL up to 192 bytes, integer pixels, ECC M, at least four white modules of quiet zone. Android ZXing successfully decodes the actual firmware-generated fixture.
 - Android-generated RGB565/zlib badge successfully parsed by the actual firmware SWB1 parser on the host.
-- 13 Android/JVM tests pass with zero failures and zero skips, including app startup on simulated API 28 and API 35. APK compilation and Android lint pass; lint retains advisory warnings, not errors.
+- 14 Android/JVM tests pass with zero failures and zero skips, including app startup on simulated API 28 and API 35 and foreground-service continuity during an API 31 reconnect. APK compilation and Android lint pass; lint retains advisory warnings, not errors.
 - Six packaged 64-bit native libraries pass ELF/ZIP alignment checks for 16 KiB page sizes.
 - Authored Python tools compile, localization catalogs match their sources, ignored private paths are checked and staged files have no high-confidence credential matches.
 - Installable development APK, firmware and factory images plus SHA-256 checksums are generated into ignored `dist/`. These are local development artifacts; no signed production release or remote CI run is claimed.
