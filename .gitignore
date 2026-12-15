@@ -1,0 +1,40 @@
+# Local configuration and private data
+.env
+.env.*
+!.env.example
+.private/
+backups/
+recordings/
+exports/
+*.jks
+*.keystore
+*.key
+*.pem
+*.p12
+*.p8
+local.properties
+# Build tools and generated output
+.venv/
+.pio/
+.platformio/
+.gradle/
+.kotlin/
+**/build/
+**/.cxx/
+__pycache__/
+.pytest_cache/
+*.log
+*.wav
+*.m4a
+*.swb
+*.apk
+*.aab
+*.elf
+*.map
+*.o
+.DS_Store
+.idea/
+# Packaged artifacts and crash dumps
+dist/
+*.core
+core
