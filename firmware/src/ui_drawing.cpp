@@ -138,6 +138,49 @@ void icon(M5Canvas& c, Icon name, int cx, int cy, int size, uint32_t color, uint
         arc(12,14,8,0,360);stroke(12,1,12,5);stroke(9,1,15,1);stroke(18,5,21,8);stroke(12,9,12,14);break;
     case Icon::Link:
         arc(8,12,5,90,270);arc(16,12,5,270,450);stroke(8,7,12,7);stroke(12,17,16,17);stroke(8,12,16,12);break;
+    case Icon::Bell:
+        arc(12,12,6,180,360);stroke(6,12,6,17);stroke(18,12,18,17);stroke(4,17,20,17);
+        stroke(5,6,8,4);stroke(19,6,16,4);
+        c.fillSmoothCircle(x(12),y(20),std::max(1,int(std::lround(1.8f*scale))),color);
+        break;
+    case Icon::Compass:
+        arc(12,12,9.5f,0,360);
+        stroke(16.5f,7.5f,10,10);stroke(16.5f,7.5f,14,14);
+        stroke(7.5f,16.5f,10,10);stroke(7.5f,16.5f,14,14);
+        c.fillSmoothCircle(x(12),y(12),std::max(1,int(std::lround(1.4f*scale))),color);
+        break;
+    case Icon::Spectrum: {
+        constexpr float heights[5]={7,14,19,12,8};
+        for(int i=0;i<5;++i) {
+            const float bx=4.0f+i*4.0f, half=heights[i]/2.0f;
+            stroke(bx,12.0f-half,bx,12.0f+half,2.2f);
+        }
+        break;
+    }
+    case Icon::Droplet:
+        arc(12,14.5f,6.2f,-15,195);
+        stroke(12,3.5f,6.0f,13.0f);stroke(12,3.5f,18.0f,13.0f);
+        arc(12,14.5f,3.4f,115,175);
+        break;
+    case Icon::Wheel:
+        arc(12,13,8.5f,0,360);
+        for(int i=0;i<6;++i) {
+            const float a=i*M_PI/3.0f;
+            stroke(12+2.4f*std::cos(a),13+2.4f*std::sin(a),12+8.5f*std::cos(a),13+8.5f*std::sin(a),1.3f);
+        }
+        c.fillSmoothCircle(x(12),y(13),std::max(1,int(std::lround(2.0f*scale))),color);
+        stroke(9.5f,2.0f,14.5f,2.0f);stroke(9.5f,2.0f,12.0f,5.2f);stroke(14.5f,2.0f,12.0f,5.2f);
+        break;
+    case Icon::Grid: {
+        const int box=std::max(4,int(std::lround(7.0f*scale)));
+        const int rad=std::max(2,int(std::lround(2.0f*scale)));
+        for(int r=0;r<2;++r) for(int col=0;col<2;++col) {
+            const int bx=x(4.0f+col*9.0f), by=y(4.0f+r*9.0f);
+            c.drawRoundRect(bx,by,box,box,rad,color);
+            if(scale>=1.4f) c.drawRoundRect(bx+1,by+1,box-2,box-2,std::max(1,rad-1),color);
+        }
+        break;
+    }
     }
 }
 void connectionIcon(M5Canvas& c,int cx,int cy,bool wifi,bool phone,uint32_t bg) {

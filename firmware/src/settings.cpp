@@ -37,6 +37,9 @@ void Settings::toJson(JsonObject out, bool includeSecrets) const {
     out["do_not_disturb"] = doNotDisturb;
     out["sound_pack"] = sfx::packIds[soundPack];
     out["color_theme"] = ui::themes[colorTheme].id;
+    out["home_layout"] = ui::layoutIds[homeLayout];
+    out["status_style"] = ui::statusIds[statusStyle];
+    out["home_buttons"] = ui::buttonIds[homeButtons];
     out["presentation_page_keys"]=presentationPageKeys;
     out["clock_face"]=clockwork::faceIds[clockFace];
     out["clock_keep_awake"]=clockKeepAwake;
@@ -117,6 +120,27 @@ bool Settings::update(JsonObjectConst input, String& error) {
         const int index=ui::themeIndex(theme.c_str());
         if (index<0) { error=i18n::text("Tema colori non valido"); return false; }
         next.colorTheme=index;
+    }
+    if (!input["home_layout"].isUnbound() && !input["home_layout"].isNull()) {
+        String layout;
+        if (!stringField(input,"home_layout",layout,16,error)) return false;
+        const int index=ui::layoutIndex(layout.c_str());
+        if (index<0) { error=i18n::text("Layout Home non valido"); return false; }
+        next.homeLayout=index;
+    }
+    if (!input["status_style"].isUnbound() && !input["status_style"].isNull()) {
+        String style;
+        if (!stringField(input,"status_style",style,16,error)) return false;
+        const int index=ui::statusIndex(style.c_str());
+        if (index<0) { error=i18n::text("Barra stato non valida"); return false; }
+        next.statusStyle=index;
+    }
+    if (!input["home_buttons"].isUnbound() && !input["home_buttons"].isNull()) {
+        String buttons;
+        if (!stringField(input,"home_buttons",buttons,16,error)) return false;
+        const int index=ui::buttonIndex(buttons.c_str());
+        if (index<0) { error=i18n::text("Tasti Home non validi"); return false; }
+        next.homeButtons=index;
     }
     if(!input["presentation_page_keys"].isUnbound()) {
         if(!input["presentation_page_keys"].is<bool>()) { error=i18n::text("Tasti Slide non validi");return false; }

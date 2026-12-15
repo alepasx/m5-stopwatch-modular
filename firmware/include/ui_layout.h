@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include "ui_sounds.h"
+#include "ui_theme.h"
 #include "home_layout.h"
+#include "launcher_style.h"
 
 namespace ui {
 inline bool confirmationReady(uint32_t now, uint32_t openedAt) { return uint32_t(now-openedAt)>=350; }
@@ -28,52 +30,101 @@ struct Rect {
 constexpr Rect casaCard{105,115,256,303};
 constexpr Rect noticeCard{84,107,298,84};
 constexpr Rect quickPanel{73,87,320,310}, quietToggle{97,211,272,112};
+constexpr Rect quickLayoutCard{97,206,272,66}, quickStatusCard{97,282,272,66};
 constexpr Circle quickClose{354,125,24};
 inline bool quickOrigin(int x,int y) { return x>=167 && x<=299 && y>=0 && y<=64; }
 constexpr int homeCount=launcher::appCount;
 constexpr int clockActionY=347, clockTabsY=407;
 struct HomeMenu {
-    int space=1, selected=0;
-    bool apps=false;
-    std::array<int,launcher::appCount> order=launcher::defaultOrder;
-    size_t enabled=launcher::appCount;
-    int count(int group) const {
-        int result=0;for(size_t i=0;i<enabled;++i) if(launcher::groups[order[i]]==group) ++result;
-        return result;
+    HomeLayout layout = HomeLayout::Grid;
+    int selected = 0;
+    std::array<int,launcher::appCount> order = launcher::defaultOrder;
+    size_t enabled = launcher::appCount;
+    int count() const { return int(enabled); }
+    int appAt(int index) const {
+        if(!enabled) return launcher::systemIndex;
+        const int n=int(enabled);
+        const int wrapped=((index%n)+n)%n;
+        return order[size_t(wrapped)];
     }
-    int count() const { return count(space); }
-    int pageCount() const { return int(count(0)>0)+int(count(1)>0)+int(count(2)>0); }
-    int visibleCount() const { return std::min(3,count()); }
-    int app(int slot=0) const {
-        int target=(selected+slot)%std::max(1,count());
-        for(size_t i=0;i<enabled;++i) if(launcher::groups[order[i]]==space && target--==0) return order[i];
-        return launcher::systemIndex;
-    }
+    int app() const { return appAt(selected); }
     void configure(const std::array<int,launcher::appCount>& items,size_t size) {
         const bool changed=order!=items || enabled!=size;
-        const int previous=app();order=items;enabled=size;
-        if(!count()) nextSpace(1);
-        selected=0;if(!changed) for(int i=0;i<count();++i) if(app(i)==previous) { selected=i;break; }
+        const int previous=app();
+        order=items;
+        enabled=size;
+        if(!enabled) { selected=0; return; }
+        selected=std::clamp(selected,0,int(enabled)-1);
+        if(!changed) {
+            for(int i=0;i<count();++i) if(order[size_t(i)]==previous) { selected=i; break; }
+        } else {
+            selected=0;
+            for(int i=0;i<count();++i) if(order[size_t(i)]==previous) { selected=i; break; }
+        }
     }
-    void nextSpace(int direction) {
-        do { space=(space+3+direction)%3; } while(!count());
-        selected=0;apps=false;
+    void move(int delta) {
+        if(!enabled) return;
+        const int n=int(enabled);
+        selected=((selected+delta)%n+n)%n;
     }
-    void nextApp(int direction) { selected=(selected+count()+direction)%count(); }
-    Circle circle(int slot) const {
-        if(visibleCount()==1) return {233,235,100};
-        if(slot==0) return {233,visibleCount()==2?174:188,visibleCount()==2?79:84};
-        return {visibleCount()==2?233:slot==1?130:336,visibleCount()==2?318:309,54};
+    int perPage() const { return (layout==HomeLayout::Grid || layout==HomeLayout::Radial)?6:1; }
+    int pageCount() const {
+        if(!enabled) return 1;
+        return (layout==HomeLayout::Grid || layout==HomeLayout::Radial)?std::max(1,(count()+5)/6):count();
     }
-    Circle arrow(bool next) const { return {next?389:77,visibleCount()==2?206:211,36}; }
+    int page() const {
+        return (layout==HomeLayout::Grid || layout==HomeLayout::Radial)?(selected/6):selected;
+    }
+    int pageStart() const {
+        return (layout==HomeLayout::Grid || layout==HomeLayout::Radial)?(page()*6):selected;
+    }
+    int pageItems() const {
+        if(!enabled) return 0;
+        return (layout==HomeLayout::Grid || layout==HomeLayout::Radial)
+            ? std::min(6,std::max(0,count()-pageStart()))
+            : std::min(3,count());
+    }
+    void nextPage(int delta) {
+        if(!enabled) return;
+        if(layout==HomeLayout::Grid || layout==HomeLayout::Radial) {
+            const int pages=pageCount();
+            const int target=((page()+delta)%pages+pages)%pages;
+            selected=std::min(target*6,count()-1);
+        } else {
+            move(delta);
+        }
+    }
+    Circle gridSlot(int slot,int items) const {
+        if(items<=1) return {233,230,56};
+        if(items==2) return {slot==0?163:303,230,48};
+        if(items==3) return {117+slot*116,230,42};
+        if(items==4) return {163+(slot%2)*140,158+(slot/2)*138,44};
+        if(items==5) return slot<3?Circle{117+slot*116,152,42}:Circle{175+(slot-3)*116,294,42};
+        return {117+(slot%3)*116,152+(slot/3)*142,42};
+    }
+    Circle carouselCenter() const { return {233,218,84}; }
+    Circle carouselSide(bool next) const { return {next?392:74,218,42}; }
+    Rect listRow(int slot) const {
+        if(slot==0) return {98,102,270,68};
+        if(slot==1) return {56,186,354,92};
+        return {98,294,270,68};
+    }
+    Circle radialCenter() const { return {233,238,74}; }
+    Circle radialNode(int slot) const {
+        constexpr std::array<Circle,6> nodes={{
+            {160,112,34},{306,112,34},{379,238,34},{306,364,34},{160,364,34},{87,238,34}
+        }};
+        return nodes[size_t(std::clamp(slot,0,5))];
+    }
 };
 constexpr Circle settingsPrevious{77,264,36}, settingsNext{389,264,36};
 constexpr Circle pagePrevious{154,387,36}, pageNext{312,387,36};
 constexpr Rect menuRow(int slot) { return {84,129+slot*112,298,91}; }
 constexpr Rect settingsRow(int slot) { return {84,125+slot*91,298,77}; }
-constexpr int settingsItems[3][4]={{0,5,0,0},{1,6,2,4},{3,0,0,0}};
-inline int settingsSection(int setting) { return setting==0 || setting==5?0:setting==3?2:1; }
-inline int settingsCount(int section) { return section==0?2:section==1?4:1; }
+constexpr int settingsTotal=10;
+constexpr int settingsItems[3][5]={{0,5,7,8,9},{1,6,2,4,0},{3,0,0,0,0}};
+inline int settingsSection(int setting) { return (setting==0 || setting==5 || setting==7 || setting==8 || setting==9)?0:setting==3?2:1; }
+inline int settingsCount(int section) { return section==0?5:section==1?4:1; }
 inline int settingsPosition(int setting) {
     const int section=settingsSection(setting);
     for(int i=0;i<settingsCount(section);++i) if(settingsItems[section][i]==setting) return i;
@@ -154,11 +205,38 @@ inline Target hit(Screen screen, int x, int y, int selected, bool recording = fa
         if(Rect{124,371,218,56}.contains(x,y)) return {Action::Select};
         break;
     }
-    case Screen::Home:
-        for(int i=0;i<menu.visibleCount();++i) if(menu.circle(i).contains(x,y)) return {Action::Open,i};
-        if(menu.pageCount()>1 && menu.arrow(false).contains(x,y)) return {Action::Previous};
-        if(menu.pageCount()>1 && menu.arrow(true).contains(x,y)) return {Action::Next};
+    case Screen::Home: {
+        switch(menu.layout) {
+        case HomeLayout::Grid: {
+            const int items=menu.pageItems();
+            for(int i=0;i<items;++i) {
+                const auto c=menu.gridSlot(i,items);
+                if(c.contains(x,y) || rectangle(x,y,c.x-48,c.y+c.radius,96,24))
+                    return {Action::Open,menu.pageStart()+i};
+            }
+            break;
+        }
+        case HomeLayout::Carousel:
+            if(menu.carouselCenter().contains(x,y) || rectangle(x,y,103,308,260,74)) return {Action::Select};
+            if(menu.count()>1) {
+                if(menu.carouselSide(false).contains(x,y)) return {Action::Previous};
+                if(menu.carouselSide(true).contains(x,y)) return {Action::Next};
+            }
+            break;
+        case HomeLayout::List:
+            if(menu.listRow(1).contains(x,y)) return {Action::Select};
+            if(menu.count()>1 && menu.listRow(0).contains(x,y)) return {Action::Previous};
+            if(menu.count()>2 && menu.listRow(2).contains(x,y)) return {Action::Next};
+            break;
+        case HomeLayout::Radial: {
+            if(menu.radialCenter().contains(x,y)) return {Action::Select};
+            const int items=menu.pageItems();
+            for(int i=0;i<items;++i) if(menu.radialNode(i).contains(x,y)) return {Action::Open,menu.pageStart()+i};
+            break;
+        }
+        }
         break;
+    }
     case Screen::ClockMenu:
         for(int i=0;i<3;++i) if(Rect{85,132+i*86,296,72}.contains(x,y)) return {Action::Open,i};
         break;
@@ -249,9 +327,17 @@ inline Target hit(Screen screen, int x, int y, int selected, bool recording = fa
 
 inline int sliderValue(int setting, int x) {
     const int minimum = setting == 0 ? 32 : setting == 3 ? 15 : 0;
-    const int maximum = (setting == 1 || setting == 6) ? 200 : setting == 3 ? 180 : setting == 4 ? int(sfx::packIds.size())-1 : setting == 5 ? 5 : 255;
+    const int maximum = (setting == 1 || setting == 6) ? 200
+        : setting == 3 ? 180
+        : setting == 4 ? int(sfx::packIds.size())-1
+        : setting == 5 ? int(themes.size())-1
+        : setting == 7 ? int(layoutIds.size())-1
+        : setting == 8 ? int(statusIds.size())-1
+        : setting == 9 ? int(buttonIds.size())-1
+        : 255;
     const int step = setting == 3 ? 15 : 1;
-    const int value = minimum + ((std::clamp(x,109,357)-109)*(maximum-minimum)+(setting==4?124:0))/248;
+    const bool roundHalf = (setting == 4 || setting >= 7);
+    const int value = minimum + ((std::clamp(x,109,357)-109)*(maximum-minimum)+(roundHalf?124:0))/248;
     return std::clamp(((value+step/2)/step)*step,minimum,maximum);
 }
 

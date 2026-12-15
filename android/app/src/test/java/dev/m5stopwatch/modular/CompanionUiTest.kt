@@ -34,6 +34,7 @@ class CompanionUiTest {
         compose.onNodeWithText("USB").performScrollTo().performClick()
         compose.onNodeWithText("Send text").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Home menu & status bar").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Bridge token").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Export preferences").performScrollTo().assertIsDisplayed()
     }

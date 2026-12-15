@@ -37,6 +37,7 @@ struct {
 struct {
     bool doNotDisturb=false,saveOk=true;
     uint8_t soundPack=1,colorTheme=0,brightness=160,volume=200,noteVolume=70,vibration=120;
+    uint8_t homeLayout=0,statusStyle=0,homeButtons=0;
     int saves=0;
     bool save() { ++saves;return saveOk; }
 } settings;
@@ -82,9 +83,16 @@ size_t diagnostic=0;
 int settingPreview=-1,displayColor=0,underlyingTouches=0,backCalls=0,nextCalls=0,selectCalls=0,stopCalls=0;
 String notice,noticeDetail,groveResult;
 void changeScreen(Screen next) { screen=next; }
+namespace modular {
+enum class Action { Tap, Select, Next, Previous };
+struct Page { void action(Action,int=0,int=0) {} };
+struct Registry { static Registry& instance() { static Registry r; return r; } Page* active() { return nullptr; } };
+struct Services { struct { bool card=false; } profile; };
+inline Services& services() { static Services s; return s; }
+}
 void backAction() { ++backCalls; }
-void nextAction() { ++nextCalls; }
-void selectAction(bool) { ++selectCalls; }
+void nextAction(int=1) { ++nextCalls; }
+void selectAction(bool=false) { ++selectCalls; }
 void stopRecording() { ++stopCalls;notes.busyFlag=false; }
 
 #include "quiet_functions.inc"
@@ -166,19 +174,22 @@ int main() {
     screen=Screen::Light;lightDraft.value=65;
     InputEvents finish;finish.back=true;buttons(finish);assert(screen==Screen::LightConfirm);
     InputEvents leave;leave.home=true;buttons(leave);assert(screen==Screen::Home);
-    homeMenu.apps=true;showQuickPanel(true);InputEvents chord;chord.home=true;buttons(chord);
-    assert(!quickPanelOpen && !homeMenu.apps && screen==Screen::Home && !backCalls && !nextCalls);
+    showQuickPanel(true);InputEvents chord;chord.home=true;buttons(chord);
+    assert(!quickPanelOpen && screen==Screen::Home && !backCalls && !nextCalls);
     showQuickPanel(true);quickPage=1;const int beforeBrightness=settings.brightness;
     handleTouch({ui::GestureKind::Drag,357,343,233,343});assert(quickPreview==255 && settings.brightness==beforeBrightness && M5.Display.level==255);
     handleTouch({ui::GestureKind::Release,357,343,233,343});assert(settings.brightness==255 && quietSavePending);
     quickPage=2;handleTouch({ui::GestureKind::Drag,109,343,233,343});handleTouch({ui::GestureKind::Release,109,343,233,343});assert(settings.volume==0);
+    quickPage=3;
+    handleTouch({ui::GestureKind::Tap,233,239,233,239});assert(settings.homeLayout==1 && homeMenu.layout==ui::HomeLayout::Carousel && quietSavePending);
+    handleTouch({ui::GestureKind::Tap,233,315,233,315});assert(settings.statusStyle==1 && quietSavePending);
     showQuickPanel(false);
     screen=Screen::HomeAssistant;dimmable=true;noticeTouch=false;
     handleTouch({ui::GestureKind::HoldProgress,233,250,233,250,50});assert(casaHoldProgress==50);
     handleTouch({ui::GestureKind::Hold,233,250,233,250,100});assert(screen==Screen::Light && lightOpens==1 && casaHoldProgress==0);
     lightOpens=0;
-    screen=Screen::Home;homeMenu.space=1;homeMenu.selected=0;
-    handleTouch({ui::GestureKind::Up,233,170,233,300});assert(homeMenu.selected==1 && homeMenu.apps);
+    screen=Screen::Home;homeMenu.selected=0;
+    handleTouch({ui::GestureKind::Up,233,170,233,300});assert(homeMenu.selected==1);
     handleTouch({ui::GestureKind::Down,233,300,233,170});assert(homeMenu.selected==0);
     screen=Screen::HomeAssistant;dimmable=true;InputEvents hold;hold.back=true;buttons(hold);
     assert(screen==Screen::Light && lightOpens==1);

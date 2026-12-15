@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.m5stopwatch.modular.data.*
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,39 @@ import dev.m5stopwatch.modular.badge.readBytesLimited
     val savedRelay=remember {runCatching {repo.privateStore.get("relay")?.let(::JSONObject)}.getOrNull()}
     var relayUrl by remember {mutableStateOf(savedRelay?.optString("url") ?: "")};var relayToken by remember {mutableStateOf(savedRelay?.optString("token") ?: "")}
     var relayEnabled by remember {mutableStateOf(savedRelay?.optBoolean("enabled") ?: false)}
+    Section(tr("Home menu & status bar","Menu Home e barra di stato"),tr("Switch watch launcher layout, status bar style and physical button behavior on the go.","Cambia al volo stile del menu Home, barra di stato e comportamento dei tasti fisici.")) {
+        val currentLayout=config.optString("home_layout","grid")
+        val currentStatus=config.optString("status_style","minimal")
+        val currentButtons=config.optString("home_buttons","next_open")
+        Text(tr("Home layout","Layout Home"),style=MaterialTheme.typography.titleMedium)
+        val layouts=listOf(
+            listOf("grid" to tr("Grid","Griglia"),"carousel" to tr("Carousel","Carosello")),
+            listOf("list" to tr("List","Lista"),"radial" to tr("Radial","Ghiera"))
+        )
+        layouts.forEach { pair ->
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (id,label) ->
+                    FilterChip(currentLayout==id,{repo.patch(JSONObject().put("home_layout",id))},{Text(label)},Modifier.weight(1f),enabled=LocalAvailable.current && !busy)
+                }
+            }
+        }
+        Text(tr("Status bar","Barra di stato"),style=MaterialTheme.typography.titleMedium)
+        val statuses=listOf(
+            listOf("minimal" to tr("Minimal","Minimale"),"pill" to tr("Pill","Pillola")),
+            listOf("arc" to tr("Arc","Arco"))
+        )
+        statuses.forEach { pair ->
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (id,label) ->
+                    FilterChip(currentStatus==id,{repo.patch(JSONObject().put("status_style",id))},{Text(label)},Modifier.weight(1f),enabled=LocalAvailable.current && !busy)
+                }
+            }
+        }
+        Text(tr("Home buttons","Tasti Home"),style=MaterialTheme.typography.titleMedium)
+        listOf("next_open" to tr("A Next · B Open","A Avanti · B Apri"),"prev_next" to tr("A/B Browse · Tap","A/B Scorri · Tap")).forEach { (id,label) ->
+            FilterChip(currentButtons==id,{repo.patch(JSONObject().put("home_buttons",id))},{Text(label)},Modifier.fillMaxWidth(),enabled=LocalAvailable.current && !busy)
+        }
+    }
     Section(tr("Display, sound & time","Display, suoni e ora")) {
         Toggle(tr("Do not disturb","Non disturbare"),dnd,{dnd=it})
         Text(tr("Brightness","Luminosità")+" ${brightness.toInt()}");Slider(brightness,{brightness=it},valueRange=16f..255f)
@@ -85,12 +119,12 @@ import dev.m5stopwatch.modular.badge.readBytesLimited
         val restore=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {uri -> if(uri!=null) repo.perform("Restoring preferences") {
             val text=withContext(Dispatchers.IO) {repo.context.contentResolver.openInputStream(uri)?.use {it.readBytesLimited(32768)}?.toString(Charsets.UTF_8)} ?: error("Cannot read backup")
             val data=JSONObject(text);require(data.getInt("format")==1)
-            val allowed=setOf("language","time_zone","home_apps","startup_page","brightness","volume","note_volume","do_not_disturb","sound_pack","color_theme","presentation_page_keys","clock_face","clock_keep_awake","timer_seconds","badge","vibration","screen_timeout","mqtt_port","mqtt_tls","favorites_mqtt")
+            val allowed=setOf("language","time_zone","home_apps","startup_page","brightness","volume","note_volume","do_not_disturb","sound_pack","color_theme","home_layout","status_style","home_buttons","presentation_page_keys","clock_face","clock_keep_awake","timer_seconds","badge","vibration","screen_timeout","mqtt_port","mqtt_tls","favorites_mqtt")
             val patch=data.getJSONObject("preferences");require(patch.keys().asSequence().all {it in allowed}) {"Backup contains unsupported settings"}
             repo.connection.request("config.patch",patch);repo.connection.request("badge.profile.set",data.getJSONObject("badge"));repo.connection.request("alarms.set",JSONObject().put("alarms",data.getJSONArray("alarms")));repo.refresh()
         }}
         Action(tr("Export preferences","Esporta preferenze")) {export.launch("stopwatch-preferences.json")}
         Action(tr("Import preferences","Importa preferenze")) {restore.launch(arrayOf("application/json"))}
     }
-    Section(tr("About","Informazioni")) {Text("M5 StopWatch Modular · 0.1.0-alpha.1\nAndroid 9+ · Open-source companion\nFirmware: StopWatch + UserDemo references");Text(tr("Personal configuration stays in private app storage. Development .env files are never packaged.","La configurazione personale resta nell'archivio privato dell'app. I file .env di sviluppo non vengono distribuiti."))}
+    Section(tr("About","Informazioni")) {Text("M5 StopWatch Modular · 0.1.0-beta.1\nAndroid 9+ · Open-source companion\nFirmware: StopWatch + UserDemo references");Text(tr("Personal configuration stays in private app storage. Development .env files are never packaged.","La configurazione personale resta nell'archivio privato dell'app. I file .env di sviluppo non vengono distribuiti."))}
 }

@@ -7,6 +7,7 @@
 #include "regional_settings.h"
 #include "ui_sounds.h"
 #include "ui_theme.h"
+#include "launcher_style.h"
 #include "clock_model.h"
 #include "home_layout.h"
 
@@ -26,6 +27,9 @@ struct Settings {
     bool doNotDisturb = false;
     uint8_t soundPack = 1;
     uint8_t colorTheme = 1;
+    uint8_t homeLayout = 0;
+    uint8_t statusStyle = 0;
+    uint8_t homeButtons = 0;
     bool badgeAutoRotate = true, badgeAnimate = true, badgeKeepAwake = false;
     bool presentationPageKeys=false;
     uint8_t clockFace=0;

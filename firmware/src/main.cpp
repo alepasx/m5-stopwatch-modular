@@ -1,7 +1,6 @@
 #include "i18n.h"
 #include "core/page.h"
 #include "portfolio_qr.h"
-#include "core/lvgl_launcher.h"
 #include "services/device_services.h"
 #include <Arduino.h>
 #include <LittleFS.h>
@@ -42,7 +41,8 @@ void applyRegion(const Settings& value) {
 using Screen = ui::Screen;
 const char* diagnostics[] = {"Pulsanti A e B", "Touch", "Display AMOLED", "Vibrazione", "Altoparlante",
     "Microfono", "Movimento / IMU", "Orologio RTC", "Batteria / USB", "Wi-Fi", "Bluetooth LE", "Archivio / RAM", "Porta Grove / GPIO", "LED verde"};
-const char* settingNames[] = {"Luminosità", "Interazioni", "Vibrazione", "Spegni display", "Pacchetto suoni", "Colori", "Volume note"};
+const char* settingNames[] = {"Luminosità", "Interazioni", "Vibrazione", "Spegni display", "Pacchetto suoni", "Colori", "Volume note", "Layout Home", "Barra stato", "Tasti Home"};
+constexpr ui::Icon settingIcons[ui::settingsTotal] = {ui::Icon::Sun, ui::Icon::Speaker, ui::Icon::Activity, ui::Icon::Clock, ui::Icon::Speaker, ui::Icon::Sliders, ui::Icon::Mic, ui::Icon::Grid, ui::Icon::Display, ui::Icon::Activity};
 const char* settingsSections[]={"Display","Audio","Standby"};
 Settings settings;
 VoiceNotes notes;
@@ -191,6 +191,7 @@ void vibrate(uint32_t duration = 35, bool test = false) {
 
 void applySettings() {
     ui::setTheme(settings.colorTheme);
+    homeMenu.layout=ui::HomeLayout(settings.homeLayout);
     if(sfx::ready()) sfx::prepare(settings.soundPack);
     if (!settings.soundPack || settings.doNotDisturb) sfx::stop();
     if (!screenOff) M5.Display.setBrightness(displayDimmed?std::min(settings.brightness,uint8_t(48)):settings.brightness);
@@ -238,6 +239,7 @@ void onSettingsSaved() {
     if(screen==Screen::ActionConfirm || screen==Screen::Light || screen==Screen::LightConfirm) changeScreen(Screen::HomeAssistant);
     applySettings();
     homeMenu.configure(settings.homeApps,settings.homeAppCount);
+    homeMenu.layout=ui::HomeLayout(settings.homeLayout);
     if(clockTimer.state()==clockwork::Timer::State::Idle) clockTimer.setSeconds(settings.timerSeconds);
     states.fill(""); units.fill(""); stateUpdated.fill(0);
     homeCommand.clear(); stateResetAt=millis();
@@ -349,17 +351,22 @@ bool favoriteFresh() {
 }
 
 int settingValue() {
-    const int values[]={settings.brightness,settings.volume,settings.vibration,settings.screenTimeout,settings.soundPack,settings.colorTheme,settings.noteVolume};
+    const int values[]={settings.brightness,settings.volume,settings.vibration,settings.screenTimeout,settings.soundPack,settings.colorTheme,settings.noteVolume,settings.homeLayout,settings.statusStyle,settings.homeButtons};
     return settingPreview>=0 ? settingPreview : values[setting];
+}
+
+void formattedTime(char (&out)[8]) {
+    tm local{};
+    const time_t now=time(nullptr);
+    localtime_r(&now,&local);
+    std::snprintf(out,sizeof(out),"--:--");
+    if(now>=1704067200) strftime(out,sizeof(out),"%H:%M",&local);
 }
 
 void drawStatus() {
     if(settings.doNotDisturb) ui::icon(canvas,ui::Icon::Moon,233,14,14,ui::accent);
-    tm local{};
-    const time_t now=time(nullptr);
-    localtime_r(&now,&local);
     char date[8]="--:--";
-    if(now>=1704067200) strftime(date,sizeof(date),"%H:%M",&local);
+    formattedTime(date);
     const String battery=batteryLevel<0?"--":String(batteryLevel)+"%";
     const auto status=ui::statusLayout(ui::textWidth(canvas,date,ui::Font::Small),ui::textWidth(canvas,battery,ui::Font::Small));
     ui::label(canvas,date,status.dateX,36,ui::Font::Small,ui::muted);
@@ -373,12 +380,39 @@ void drawStatus() {
     }
 }
 
+scene_ui::HomeLive buildHomeLive() {
+    scene_ui::HomeLive live;
+    formattedTime(live.timeText);
+    live.battery=batteryLevel;
+    live.charging=charging;
+    live.dnd=settings.doNotDisturb;
+    live.wifi=WiFi.status()==WL_CONNECTED;
+    live.ble=companion.connected();
+    live.relayReady=companion.relayReady();
+    live.usb=usbControl.connected();
+    live.stopwatchRunning=chronometer.running();
+    live.stopwatchMs=chronometer.elapsed();
+    live.timerRunning=clockTimer.state()==clockwork::Timer::State::Running;
+    live.timerPaused=clockTimer.state()==clockwork::Timer::State::Paused;
+    live.timerRemainingMs=clockTimer.remaining();
+    live.focusRunning=focusSession.timer().state()==clockwork::Timer::State::Running;
+    live.focusRemainingMs=focusSession.timer().remaining();
+    for(size_t i=0;i<modular::services().alarmCount;++i) {
+        if(modular::services().alarms[i].enabled) ++live.armedAlarms;
+    }
+    live.noteCount=notes.count();
+    const auto& player=mqtt.playback();
+    live.spotifyPlaying=player.playing;
+    if(!player.title.empty()) live.spotifyTitle=player.title.c_str();
+    live.statusStyle=ui::StatusStyle(settings.statusStyle);
+    return live;
+}
+
 void drawHome() {
     const uint32_t age=uint32_t(millis()-transitionAt);
-    if(!demo_ui::home(canvas,homeMenu,batteryLevel,companion.connected())) scene_ui::home(canvas,homeMenu,age);
+    scene_ui::home(canvas,homeMenu,buildHomeLive(),age);
     // Rendering itself can cross the deadline; present one frame at the final geometry.
     homeFramePending=age<180;
-    drawStatus();
 }
 
 bool badgeControls() { return !badgeApp.available() || !badgeApp.error().isEmpty() || (badgeControlsUntil && int32_t(badgeControlsUntil-millis())>0); }
@@ -472,9 +506,12 @@ void drawSystem() {
 }
 
 String settingSummary(int item) {
-    const int values[]={settings.brightness,settings.volume,settings.vibration,settings.screenTimeout,settings.soundPack,settings.colorTheme,settings.noteVolume};
+    const int values[]={settings.brightness,settings.volume,settings.vibration,settings.screenTimeout,settings.soundPack,settings.colorTheme,settings.noteVolume,settings.homeLayout,settings.statusStyle,settings.homeButtons};
     if(item==4) return i18n::text(sfx::packNames[values[item]]);
     if(item==5) return i18n::text(ui::themes[values[item]].name);
+    if(item==7) return i18n::text(ui::layoutNames[values[item]]);
+    if(item==8) return i18n::text(ui::statusNames[values[item]]);
+    if(item==9) return i18n::text(ui::buttonNames[values[item]]);
     if(item==3) return String(values[item])+" s";
     return String(values[item]*100/((item==1 || item==6)?200:255))+"%";
 }
@@ -489,39 +526,51 @@ void drawSettingsMenu() {
 void drawSettingsSection() {
     const int section=ui::settingsSection(setting),page=ui::settingsPosition(setting)/2;
     drawStatus();header(i18n::text(settingsSections[section]));
-    const ui::Icon icons[]={ui::Icon::Sun,ui::Icon::Speaker,ui::Icon::Activity,ui::Icon::Clock,ui::Icon::Speaker,ui::Icon::Sliders,ui::Icon::Mic};
     for(int slot=0;slot<2 && page*2+slot<ui::settingsCount(section);++slot) {
         const int item=ui::settingsItems[section][page*2+slot];
-        scene_ui::row(canvas,ui::menuRow(slot),i18n::text(settingNames[item]),icons[item],settingSummary(item),item==int(setting));
+        scene_ui::row(canvas,ui::menuRow(slot),i18n::text(settingNames[item]),settingIcons[item],settingSummary(item),item==int(setting));
     }
-    if(ui::settingsCount(section)>2) scene_ui::pages(canvas,page);
+    if(ui::settingsCount(section)>2) scene_ui::pages(canvas,page,(ui::settingsCount(section)+1)/2);
 }
 
 void drawSettings() {
     drawStatus();header(i18n::text(settingsSections[ui::settingsSection(setting)]));
-    const ui::Icon icons[]={ui::Icon::Sun,ui::Icon::Speaker,ui::Icon::Activity,ui::Icon::Clock,ui::Icon::Speaker,ui::Icon::Sliders,ui::Icon::Mic};
     const int value=settingValue();
     ui::label(canvas,i18n::text(settingNames[setting]),233,140,ui::Font::Label,ui::white);
-    ui::icon(canvas,icons[setting],233,187,40,ui::accent);
-    if (setting==4 || setting==5) ui::label(canvas,setting==4?i18n::text(sfx::packNames[value]):i18n::text(ui::themes[value].name),233,264,ui::Font::Title,ui::white);
-    else {
+    ui::icon(canvas,settingIcons[setting],233,187,40,ui::accent);
+    if (setting==4 || setting==5 || setting>=7) {
+        const char* name=setting==4?sfx::packNames[value]
+            :setting==5?ui::themes[value].name
+            :setting==7?ui::layoutNames[value]
+            :setting==8?ui::statusNames[value]
+            :ui::buttonNames[value];
+        ui::label(canvas,i18n::text(name),233,264,setting>=7?ui::Font::Label:ui::Font::Title,ui::white,ui::black,232);
+    } else {
         const int displayValue=setting==3?value:value*100/((setting==1 || setting==6)?200:255);
         ui::label(canvas,String(displayValue)+(setting==3?" s":"%"),233,264,ui::Font::Clock,ui::white);
     }
     ui::circleButton(canvas,ui::settingsPrevious,ui::Icon::Back,36,ui::surface,ui::navigation);
     ui::circleButton(canvas,ui::settingsNext,ui::Icon::Next,36,ui::surface,ui::navigation);
-    const int minimum=setting==0?32:setting==3?15:0,maximum=(setting==1 || setting==6)?200:setting==3?180:setting==4?int(sfx::packIds.size())-1:setting==5?5:255;
+    const int minimum=setting==0?32:setting==3?15:0;
+    const int maximum=(setting==1 || setting==6)?200
+        :setting==3?180
+        :setting==4?int(sfx::packIds.size())-1
+        :setting==5?int(ui::themes.size())-1
+        :setting==7?int(ui::layoutIds.size())-1
+        :setting==8?int(ui::statusIds.size())-1
+        :setting==9?int(ui::buttonIds.size())-1
+        :255;
     const int position=109+(std::clamp(value,minimum,maximum)-minimum)*248/(maximum-minimum);
     canvas.fillSmoothRoundRect(109,339,248,8,4,ui::line);
     canvas.fillSmoothRoundRect(109,339,std::max(8,position-109),8,4,ui::accent);
     canvas.fillSmoothCircle(position,343,15,ui::accent);
     if (setting==4) ui::label(canvas,i18n::text("Trascina o premi B · ascolta"),233,386,ui::Font::Small,ui::muted);
-    else if(setting==5) ui::label(canvas,i18n::text("Trascina o premi B · anteprima"),233,386,ui::Font::Small,ui::muted);
+    else if(setting==5 || setting>=7) ui::label(canvas,i18n::text("Trascina o premi B · anteprima"),233,386,ui::Font::Small,ui::muted);
     else {
         ui::label(canvas,setting==3?"15 s":"Min",114,386,ui::Font::Small,ui::muted,ui::black,65);
         ui::label(canvas,setting==3?"180 s":"Max",350,386,ui::Font::Small,ui::muted,ui::black,65);
     }
-    ui::dots(canvas,setting,7);
+    ui::dots(canvas,setting,ui::settingsTotal);
 }
 
 bool favoriteCanDim() {
@@ -791,7 +840,14 @@ void draw() {
     surfaceColor=!quickPanelOpen && (recording || (!notes.busy() && (lit || screen==Screen::NoteSaved)))?ui::focus:ui::black;
     foregroundColor=surfaceColor==ui::focus?ui::ink:ui::white;
     canvas.fillScreen(surfaceColor);
-    if(quickPanelOpen) ui::quickSettings(canvas,settings.doNotDisturb,quietSavePending,quietSaveFailed,quickPage,quickPreview>=0?quickPreview:quickPage==1?settings.brightness:settings.volume);
+    if(quickPanelOpen) {
+        char timeStr[8]="--:--";
+        formattedTime(timeStr);
+        ui::quickSettings(canvas,settings.doNotDisturb,quietSavePending,quietSaveFailed,quickPage,
+            quickPreview>=0?quickPreview:quickPage==1?settings.brightness:settings.volume,
+            settings.homeLayout,settings.statusStyle,timeStr,batteryLevel,charging,
+            WiFi.status()==WL_CONNECTED,companion.relayReady());
+    }
     else if(notes.busy()) drawRecording();
     else switch(screen) {
     case Screen::Module: {
@@ -916,6 +972,9 @@ void commitSetting(int value) {
     case 4: next.soundPack=value; break;
     case 5: next.colorTheme=value; break;
     case 6: next.noteVolume=value; break;
+    case 7: next.homeLayout=value; break;
+    case 8: next.statusStyle=value; break;
+    case 9: next.homeButtons=value; break;
     }
     settingPreview=-1;
     if(!next.save()) { applySettings(); toast(i18n::text("Impostazioni non salvate")); return; }
@@ -1000,12 +1059,11 @@ void selectAction(bool fromButton=false) {
         if(usbControl.fault()) { usbPaused=true;usbControl.update(false,companion.connected(),millis()); }
         usbPaused=!usbPaused;dirty=true;break;
     case Screen::Home: {
-        if(fromButton && !homeMenu.apps) { homeMenu.apps=true;homeMenu.selected=0;sound(sfx::Cue::Select);break; }
 #define MODULE_SCREEN(id,name,group,target) Screen::target,
         const Screen pages[]={STOPWATCH_MODULES(MODULE_SCREEN)};
 #undef MODULE_SCREEN
         const auto selected=homeMenu.app();
-        homeMenu.apps=true;changeScreen(pages[selected]);
+        changeScreen(pages[selected]);
         if(screen==Screen::Module) modular::Registry::instance().open(launcher::ids[selected]);
         sound(sfx::Cue::Open); break;
     }
@@ -1027,6 +1085,9 @@ void selectAction(bool fromButton=false) {
         case 4: commitSetting((settings.soundPack+1)%sfx::packIds.size()); break;
         case 5: commitSetting((settings.colorTheme+1)%ui::themes.size()); break;
         case 6: commitSetting(settings.noteVolume>=200?0:std::min(200,int(settings.noteVolume)+20)); break;
+        case 7: commitSetting((settings.homeLayout+1)%ui::layoutIds.size()); break;
+        case 8: commitSetting((settings.statusStyle+1)%ui::statusIds.size()); break;
+        case 9: commitSetting((settings.homeButtons+1)%ui::buttonIds.size()); break;
         }
         break;
     case Screen::Diagnostics: diagnosticAction(); break;
@@ -1119,7 +1180,7 @@ void selectAction(bool fromButton=false) {
 
 void backAction() {
     switch(screen) {
-    case Screen::Home: homeMenu.apps=false;dirty=true;break;
+    case Screen::Home: break;
     case Screen::Settings: changeScreen(ui::settingsSection(setting)==2?Screen::SettingsMenu:Screen::SettingsSection);break;
     case Screen::SettingsSection: changeScreen(Screen::SettingsMenu);break;
     case Screen::SettingsMenu:
@@ -1150,7 +1211,7 @@ void nextAction(int direction=1,bool page=false) {
     if(screen==Screen::Focus) { if(focusSession.reset()) { dirty=true;sound(sfx::Cue::Select); }return; }
     switch(screen) {
     case Screen::Home:
-        if(page || !homeMenu.apps) homeMenu.nextSpace(direction);else homeMenu.nextApp(direction);
+        if(page) homeMenu.nextPage(direction);else homeMenu.move(direction);
         transitionAt=millis();break;
     case Screen::ClockMenu: clockItem=(clockItem+3+direction)%3;break;
     case Screen::Spotify: musicCommand(direction>0?music::Command::Next:music::Command::Previous);return;
@@ -1178,7 +1239,7 @@ void nextAction(int direction=1,bool page=false) {
         setting=ui::settingsItems[section][next];
         break;
     }
-    case Screen::Settings: setting=(setting+7+direction)%7; break;
+    case Screen::Settings: setting=(setting+ui::settingsTotal+direction)%ui::settingsTotal; break;
     case Screen::Diagnostics:
         M5.Power.setLed(0); ledOn=false; diagnostic=(diagnostic+14+direction)%14; break;
     case Screen::ActionConfirm:
@@ -1239,8 +1300,8 @@ void handleTouch(const ui::Gesture& gesture) {
     if(quickPanelOpen) {
         if(gesture.kind==GestureKind::QuickClose) showQuickPanel(false);
         else if(gesture.kind==GestureKind::Left || gesture.kind==GestureKind::Right) {
-            quickPage=(quickPage+3+(gesture.kind==GestureKind::Left?1:-1))%3;quickPreview=-1;dirty=true;
-        } else if(quickPage>0 && (gesture.kind==GestureKind::Drag || gesture.kind==GestureKind::Release)) {
+            quickPage=(quickPage+4+(gesture.kind==GestureKind::Left?1:-1))%4;quickPreview=-1;dirty=true;
+        } else if((quickPage==1 || quickPage==2) && (gesture.kind==GestureKind::Drag || gesture.kind==GestureKind::Release)) {
             if(gesture.kind==GestureKind::Drag) {
                 quickPreview=ui::sliderValue(quickPage==1?0:1,gesture.x);
                 if(quickPage==1) M5.Display.setBrightness(quickPreview);
@@ -1252,8 +1313,18 @@ void handleTouch(const ui::Gesture& gesture) {
         } else if(gesture.kind==GestureKind::Tap) {
             if(ui::quickClose.contains(gesture.x,gesture.y) && ui::quickClose.contains(gesture.originX,gesture.originY)) showQuickPanel(false);
             else {
-                for(int i=0;i<3;++i) if(ui::Circle{151+i*82,176,25}.contains(gesture.x,gesture.y) && ui::Circle{151+i*82,176,25}.contains(gesture.originX,gesture.originY)) { quickPage=i;quickPreview=-1;dirty=true;return; }
+                for(int i=0;i<4;++i) if(ui::Circle{128+i*70,176,24}.contains(gesture.x,gesture.y) && ui::Circle{128+i*70,176,24}.contains(gesture.originX,gesture.originY)) { quickPage=i;quickPreview=-1;dirty=true;return; }
                 if(quickPage==0 && ui::quietToggle.contains(gesture.x,gesture.y) && ui::quietToggle.contains(gesture.originX,gesture.originY)) toggleQuiet();
+                else if(quickPage==3) {
+                    if(ui::quickLayoutCard.contains(gesture.x,gesture.y) && ui::quickLayoutCard.contains(gesture.originX,gesture.originY)) {
+                        settings.homeLayout=(settings.homeLayout+1)%ui::layoutIds.size();
+                        homeMenu.layout=ui::HomeLayout(settings.homeLayout);
+                        quietSavePending=true;quietSaveFailed=false;mqtt.changed();vibrate();sound(sfx::Cue::Select);dirty=true;
+                    } else if(ui::quickStatusCard.contains(gesture.x,gesture.y) && ui::quickStatusCard.contains(gesture.originX,gesture.originY)) {
+                        settings.statusStyle=(settings.statusStyle+1)%ui::statusIds.size();
+                        quietSavePending=true;quietSaveFailed=false;mqtt.changed();vibrate();sound(sfx::Cue::Select);dirty=true;
+                    }
+                }
             }
         }
         return;
@@ -1276,7 +1347,7 @@ void handleTouch(const ui::Gesture& gesture) {
         return;
     }
     if(screen==Screen::Home && (gesture.kind==GestureKind::Up || gesture.kind==GestureKind::Down)) {
-        homeMenu.apps=true;homeMenu.nextApp(gesture.kind==GestureKind::Up?1:-1);
+        homeMenu.move(gesture.kind==GestureKind::Up?1:-1);
         transitionAt=millis();dirty=true;vibrate();sound(sfx::Cue::Select);return;
     }
     if(gesture.kind==GestureKind::Up || gesture.kind==GestureKind::Down) {
@@ -1306,6 +1377,11 @@ void handleTouch(const ui::Gesture& gesture) {
         if(!notes.busy() && (screen==Screen::Clock || screen==Screen::Timer || screen==Screen::Stopwatch)) {
             const int page=screen==Screen::Clock?0:screen==Screen::Timer?1:2;
             clockPage((page+3+(gesture.kind==GestureKind::Left?1:-1))%3);vibrate();sound(sfx::Cue::Open);return;
+        }
+        if(!notes.busy() && screen==Screen::Home) {
+            const bool pageTurn=(homeMenu.layout==ui::HomeLayout::Grid || homeMenu.layout==ui::HomeLayout::Radial);
+            vibrate(); nextAction(gesture.kind==GestureKind::Left?1:-1,pageTurn);
+            return;
         }
         if(!notes.busy()) { vibrate(); nextAction(gesture.kind==GestureKind::Left?1:-1,true); }
         return;
@@ -1368,7 +1444,16 @@ void handleTouch(const ui::Gesture& gesture) {
             }
             badgeControlsUntil=millis()+4000; dirty=true; break;
         }
-        if(screen==Screen::Home) homeMenu.nextApp(target.index);
+        if(screen==Screen::Home) {
+            if(homeMenu.layout==ui::HomeLayout::Radial) {
+                if(target.index==homeMenu.selected) selectAction();
+                else { homeMenu.selected=target.index; transitionAt=millis(); sound(sfx::Cue::Select); }
+            } else {
+                homeMenu.selected=target.index;
+                selectAction();
+            }
+            dirty=true; break;
+        }
         else if(screen==Screen::SettingsMenu || screen==Screen::SettingsSection) setting=target.index;
         else if(screen==Screen::System) systemItem=target.index;
         else if(screen==Screen::Pairing) forgetOption=!companion.pairing() && target.index==1;
@@ -1472,9 +1557,9 @@ bool extension(const String& op,JsonObjectConst input,JsonObject out,String& err
             const int app=launcher::index(id.c_str());bool enabled=false;
             for(size_t i=0;i<settings.homeAppCount;++i) enabled|=settings.homeApps[i]==app;
             if(app<0 || !enabled) { error="Page unavailable";return true; }
-            homeMenu.space=launcher::groups[app];homeMenu.selected=0;
-            for(int i=0;i<homeMenu.count();++i) if(homeMenu.app(i)==app) { homeMenu.selected=i;break; }
-            homeMenu.apps=true;changeScreen(Screen::Home);selectAction();
+            homeMenu.selected=0;
+            for(int i=0;i<homeMenu.count();++i) if(homeMenu.appAt(i)==app) { homeMenu.selected=i;break; }
+            changeScreen(Screen::Home);selectAction();
         }
     } else if(op=="badge.qr") {
         changeScreen(Screen::Badge);badgeQrUntil=millis()+uint32_t(state.profile.qrSeconds)*1000;M5.Display.setBrightness(255);
@@ -1501,6 +1586,7 @@ void setup() {
     applyRegion(settings);
     clockTimer.setSeconds(settings.timerSeconds);
     homeMenu.configure(settings.homeApps,settings.homeAppCount);
+    homeMenu.layout=ui::HomeLayout(settings.homeLayout);
     applySettings();
     M5.Power.setVibration(0);
     // The default 2 kHz PWM is audible; preserve duty and move the carrier above hearing.
@@ -1549,12 +1635,11 @@ void setup() {
     if(bootIndicatorStarted) while(!boot.stopped.load(std::memory_order_acquire)) delay(1);
     lastInteraction = millis();
     if(!notice.isEmpty()) noticeAt=lastInteraction;
-    if(!demo_ui::begin(canvas)) Serial.println("[ui] LVGL initialization failed; fallback renderer active");
     if(!settings.startupPage.isEmpty() && settings.startupPage!="launcher") {
         const int chosen=launcher::index(settings.startupPage.c_str());
         if(chosen>=0) {
-            homeMenu.space=launcher::groups[chosen];homeMenu.selected=0;
-            for(int i=0;i<homeMenu.count();++i) if(homeMenu.app(i)==chosen) { homeMenu.selected=i;selectAction();break; }
+            homeMenu.selected=0;
+            for(int i=0;i<homeMenu.count();++i) if(homeMenu.appAt(i)==chosen) { homeMenu.selected=i;selectAction();break; }
         }
     }
     draw();
@@ -1632,7 +1717,11 @@ void loop() {
         if(events.next || events.back) showQuickPanel(false);
         else if(events.select) {
             if(quickPage==0) toggleQuiet();
-            else {
+            else if(quickPage==3) {
+                settings.homeLayout=(settings.homeLayout+1)%ui::layoutIds.size();
+                homeMenu.layout=ui::HomeLayout(settings.homeLayout);
+                quietSavePending=true;quietSaveFailed=false;mqtt.changed();dirty=true;
+            } else {
                 if(quickPage==1) settings.brightness=settings.brightness>=240?32:std::min(255,int(settings.brightness)+32);
                 else settings.volume=settings.volume>=200?0:std::min(200,int(settings.volume)+20);
                 quietSavePending=true;quietSaveFailed=false;applySettings();mqtt.changed();dirty=true;
@@ -1647,7 +1736,6 @@ void loop() {
     if(events.recordStop) mqtt.button("b","release");
     if(events.home || events.recordStart) { if(quickPanelOpen) showQuickPanel(false); }
     if(events.home || (!panelButtons && events.back)) {
-        if(events.home) homeMenu.apps=false;
         stopRecording();
         if(!notes.busy()) {
             if(events.home) changeScreen(Screen::Home);
@@ -1661,8 +1749,13 @@ void loop() {
         else startRecording(false);
     } else if(!panelButtons && events.select && notes.busy() && touchRecording) stopRecording();
     else if(!panelButtons && !notes.busy()) {
-        if(events.next) { vibrate(); nextAction(); }
-        if(events.select) { vibrate(); selectAction(true); }
+        if(screen==Screen::Home && settings.homeButtons==uint8_t(ui::HomeButtons::PrevNext)) {
+            if(events.next) { vibrate(); nextAction(-1); }
+            if(events.select) { vibrate(); nextAction(1); }
+        } else {
+            if(events.next) { vibrate(); nextAction(); }
+            if(events.select) { vibrate(); selectAction(true); }
+        }
     }
     if(M5.Touch.getCount()>1) {
         touchInput.suppressUntilReleased();
@@ -1671,7 +1764,7 @@ void loop() {
     }
     if(!screenOff) {
         const bool slider=!notes.busy() && !noticeTouch &&
-            ((quickPanelOpen && quickPage>0 && ui::Rect{84,310,298,66}.contains(touch.x,touch.y)) ||
+            ((quickPanelOpen && (quickPage==1 || quickPage==2) && ui::Rect{84,310,298,66}.contains(touch.x,touch.y)) ||
              (!quickPanelOpen && (screen==Screen::Settings || screen==Screen::Light) && ui::hit(screen,touch.x,touch.y,touchSelection()).action==ui::Action::Slider));
         const bool hold=!quickPanelOpen && !noticeTouch && !notes.busy() && screen==Screen::HomeAssistant && favoriteCanDim() && ui::casaCard.contains(touch.x,touch.y);
         handleTouch(touchInput.update(now,touch.isPressed(),touch.x,touch.y,slider,quickPanelOpen,hold));
@@ -1812,6 +1905,7 @@ void loop() {
         if(time(nullptr)!=clockDrawnSecond) dirty=true;
         if(clockControlsUntil && int32_t(now-clockControlsUntil)>=0) { clockControlsUntil=0;dirty=true; }
     }
+    if(!quickPanelOpen && screen==Screen::Home && (chronometer.running() || clockTimer.state()==clockwork::Timer::State::Running || focusSession.timer().state()==clockwork::Timer::State::Running) && uint32_t(now-lastDraw)>=1000) dirty=true;
     if(!quickPanelOpen && (screen==Screen::Focus || screen==Screen::Slides) && uint32_t(now-lastDraw)>=1000) dirty=true;
     if(!quickPanelOpen && ((screen==Screen::Timer && clockTimer.state()==clockwork::Timer::State::Running && uint32_t(now-lastDraw)>=100) ||
        (screen==Screen::Stopwatch && chronometer.running() && uint32_t(now-lastDraw)>=50))) dirty=true;

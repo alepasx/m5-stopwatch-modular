@@ -34,10 +34,15 @@ size_t systemItem=0,setting=0;
 int settingPreview=-1;
 bool homeFramePending=false;
 int canvas=0;
-namespace scene_ui { uint32_t age=0;void home(int&,const ui::HomeMenu&,uint32_t value) { age=value; } }
-void drawStatus() {}
+namespace scene_ui {
+    struct HomeLive { int dummy=0; };
+    uint32_t age=0;
+    void home(int&,const ui::HomeMenu&,const HomeLive&,uint32_t value) { age=value; }
+}
+scene_ui::HomeLive buildHomeLive() { return {}; }
 bool dirty=false,quickPanelOpen=false,screenOff=false,displayDimmed=false;
-uint32_t now=1000,transitionAt=0,noticeAt=0,noticeDuration=4500,lastChargeRead=0,lastInteraction=0;
+uint32_t now=1000,transitionAt=0,noticeAt=0,noticeDuration=4500,lastChargeRead=0,lastInteraction=0,badgeQrUntil=0;
+namespace modular { struct Registry { static Registry& instance() { static Registry r; return r; } void open(const char*) {} }; }
 bool charging=false,chargeNotified=false,chargeNoticePending=false;
 int chargeCandidate=-1,batteryLevel=82;
 namespace ui { enum class Icon { Activity,Charging }; }
@@ -66,7 +71,7 @@ animation=next(line for line in source.splitlines() if "const bool animating=" i
 harness += "bool animates() {\n" + animation + "\nreturn animating;\n}\n"
 harness += function("void toast(const String& text)")
 harness += function("void updateCharging(uint32_t now)")
-harness += "void selectAction(bool fromButton=false) { switch(screen) {\n" + select + "default:break;\n} dirty=true; }\n"
+harness += "void selectAction(bool fromButton=false) { (void)fromButton; switch(screen) {\n" + select + "default:break;\n} dirty=true; }\n"
 harness += function("void backAction()")
 harness += "void nextAction(int direction=1,bool page=false) { switch(screen) {\n" + next_home + next_settings + "default:break;\n} }\n"
 harness += r'''
@@ -80,27 +85,31 @@ int main() {
     transitionAt=std::numeric_limits<uint32_t>::max()-100;now=transitionAt+170;drawHome();assert(homeFramePending);
     now=transitionAt+220;assert(animates());drawHome();assert(!homeFramePending && !animates());
     transitionAt=now;
-    constexpr Screen pages[]={Screen::HomeAssistant,Screen::Notes,Screen::Badge,Screen::ClockMenu,Screen::Spotify,Screen::UsbControl,Screen::SecurityKey,Screen::System,Screen::Focus,Screen::Slides};
+#define MODULE_SCREEN(id,name,group,target) Screen::target,
+    constexpr Screen pages[]={STOPWATCH_MODULES(MODULE_SCREEN)};
+#undef MODULE_SCREEN
     bool reached[ui::homeCount]={};
-    for(int space=0;space<3;++space) {
-        screen=Screen::Home;homeMenu.space=space;homeMenu.selected=0;homeMenu.apps=false;
-        selectAction(true);assert(screen==Screen::Home && homeMenu.apps);
+    for(auto layout:{ui::HomeLayout::Grid,ui::HomeLayout::Carousel,ui::HomeLayout::List,ui::HomeLayout::Radial}) {
+        screen=Screen::Home;homeMenu.layout=layout;homeMenu.selected=0;
         for(int i=0;i<homeMenu.count();++i) {
             const int app=homeMenu.app();selectAction(true);assert(screen==pages[app]);reached[app]=true;
-            backAction();assert(screen==Screen::Home && homeMenu.apps && homeMenu.app()==app);
+            backAction();
+            if(screen==Screen::ClockMenu) backAction();
+            assert(screen==Screen::Home && homeMenu.app()==app);
             nextAction();
         }
-        assert(homeMenu.selected==0);backAction();assert(!homeMenu.apps);
-        nextAction();assert(homeMenu.space==(space+1)%3 && homeMenu.selected==0);
+        assert(homeMenu.selected==0);
+        backAction();assert(screen==Screen::Home);
     }
     for(bool app:reached) assert(app);
-    screen=Screen::Home;homeMenu.space=1;homeMenu.selected=2;homeMenu.apps=true;
-    nextAction(-1,true);assert(homeMenu.space==0 && !homeMenu.apps && homeMenu.selected==0);
+    homeMenu.layout=ui::HomeLayout::Grid;homeMenu.selected=0;
+    nextAction(1,true);assert(homeMenu.page()==1 && homeMenu.selected==6);
+    nextAction(-1,true);assert(homeMenu.page()==0 && homeMenu.selected==0);
     screen=Screen::System;systemItem=1;nextAction(1,true);assert(systemItem==2);
     selectAction();assert(screen==Screen::Pairing);backAction();assert(screen==Screen::System && systemItem==2);
     nextAction();assert(systemItem==3);nextAction();assert(systemItem==0);
     selectAction();assert(screen==Screen::SettingsMenu);
-    bool settingsReached[7]={};
+    bool settingsReached[ui::settingsTotal]={};
     for(int section=0;section<3;++section) {
         screen=Screen::SettingsMenu;setting=ui::settingsItems[section][0];selectAction();
         assert(screen==(section==2?Screen::Settings:Screen::SettingsSection));
@@ -114,8 +123,8 @@ int main() {
     for(bool value:settingsReached) assert(value);
     screen=Screen::SettingsSection;setting=1;nextAction(1,true);assert(setting==2);
     nextAction(-1,true);assert(setting==1);
-    screen=Screen::Settings;setting=6;nextAction();assert(setting==0);
-    nextAction(-1);assert(setting==6);
+    screen=Screen::Settings;setting=ui::settingsTotal-1;nextAction();assert(setting==0);
+    nextAction(-1);assert(setting==ui::settingsTotal-1);
     // Two stable hardware samples; no repeated wake/notice on charger top-off cycles.
     screen=Screen::Home;M5.Power.vbus=5000;
     poll();poll();assert(!charging && notice.isEmpty()); // USB power alone is not charging.
@@ -145,7 +154,7 @@ int main() {
     toast("Attendi la risposta");M5.Power.vbus=5000;poll();poll();
     assert(chargeNoticePending && notice=="Attendi la risposta");
     now+=4500;updateCharging(now);assert(notice=="Charging" && !chargeNoticePending);
-    std::cout<<"OK: tutte le app e impostazioni, A/B, pagine, ritorno e ricarica senza avvisi ripetuti\n";
+    std::cout<<"OK: tutte le app e impostazioni, 4 layout, A/B, pagine, ritorno e ricarica senza avvisi ripetuti\n";
 }
 '''
 with tempfile.TemporaryDirectory(prefix="stopwatch-scene-test-") as temporary:

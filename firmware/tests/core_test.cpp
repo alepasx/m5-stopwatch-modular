@@ -137,49 +137,98 @@ void touchNavigation() {
             assert((Circle{233,233,216}.contains(x,y)));
     assert(noticeCard.contains(233,149) && !noticeCard.contains(233,310));
     HomeMenu menu;
-    bool reachable[homeCount]={};
-    for(int space=0;space<3;++space) {
-        menu.space=space;
-        int top=466,bottom=0,left=466,right=0;
-        for(int slot=0;slot<menu.visibleCount();++slot) {
-            const auto circle=menu.circle(slot);
-            top=std::min(top,circle.y-circle.radius);bottom=std::max(bottom,circle.y+circle.radius);
-            left=std::min(left,circle.x-circle.radius);right=std::max(right,circle.x+circle.radius);
-            assert((hit(Screen::Home,circle.x,circle.y,0,false,false,false,menu)==Target{Action::Open,slot}));
+    assert(layoutIndex("grid")==0 && layoutIndex("carousel")==1 && layoutIndex("list")==2 && layoutIndex("radial")==3);
+    assert(layoutIndex("")==-1 && layoutIndex("unknown")==-1 && layoutIndex(std::string_view("grid\0x",6))==-1);
+    assert(statusIndex("minimal")==0 && statusIndex("pill")==1 && statusIndex("arc")==2);
+    assert(statusIndex("")==-1 && statusIndex("unknown")==-1 && statusIndex(std::string_view("arc\0x",5))==-1);
+    assert(buttonIndex("next_open")==0 && buttonIndex("prev_next")==1);
+    assert(buttonIndex("")==-1 && buttonIndex("unknown")==-1 && buttonIndex(std::string_view("prev_next\0x",11))==-1);
+    assert(homeCount==int(launcher::appCount));
 
+    const auto inSafeCircle=[](int px,int py) { return (px-233)*(px-233)+(py-233)*(py-233)<=226*226; };
+    for(auto layout:{HomeLayout::Grid,HomeLayout::Carousel,HomeLayout::List,HomeLayout::Radial}) {
+        menu.layout=layout;
+        menu.selected=0;
+        bool reachable[homeCount]={};
+        for(int step=0;step<menu.count();++step) {
+            reachable[menu.app()]=true;
+            menu.move(1);
         }
-        assert(std::abs(left+right-466)<=1 && std::abs(top+bottom-466)<=1);
-        for(bool next:{false,true}) {
-            const auto arrow=menu.arrow(next);
-            assert(arrow.radius>=36);
-            assert(hit(Screen::Home,arrow.x,arrow.y,0,false,false,false,menu).action==(next?Action::Next:Action::Previous));
-            for(int slot=0;slot<menu.visibleCount();++slot) {
-                const auto circle=menu.circle(slot);
-                assert((circle.x-arrow.x)*(circle.x-arrow.x)+(circle.y-arrow.y)*(circle.y-arrow.y)>
-                    (circle.radius+arrow.radius)*(circle.radius+arrow.radius));
+        assert(menu.selected==0);
+        for(bool seen:reachable) assert(seen);
+        menu.nextPage(1);
+        menu.nextPage(-1);
+        assert(menu.page()==0);
+        if(layout==HomeLayout::Grid) {
+            for(int page=0;page<menu.pageCount();++page) {
+                menu.selected=page*6;
+                const int items=menu.pageItems();
+                for(int i=0;i<items;++i) {
+                    const auto c=menu.gridSlot(i,items);
+                    assert(inSafeCircle(c.x-c.radius,c.y) && inSafeCircle(c.x+c.radius,c.y));
+                    assert(inSafeCircle(c.x,c.y-c.radius) && inSafeCircle(c.x,c.y+c.radius));
+                    assert((hit(Screen::Home,c.x,c.y,0,false,false,false,menu)==Target{Action::Open,menu.pageStart()+i}));
+                    assert((hit(Screen::Home,c.x,c.y+c.radius+10,0,false,false,false,menu)==Target{Action::Open,menu.pageStart()+i}));
+                    for(int j=i+1;j<items;++j) {
+                        const auto other=menu.gridSlot(j,items);
+                        assert((c.x-other.x)*(c.x-other.x)+(c.y-other.y)*(c.y-other.y)>(c.radius+other.radius)*(c.radius+other.radius));
+                    }
+                }
+            }
+        } else if(layout==HomeLayout::Carousel) {
+            const auto c=menu.carouselCenter();
+            assert(inSafeCircle(c.x-c.radius,c.y) && inSafeCircle(c.x+c.radius,c.y));
+            assert((hit(Screen::Home,c.x,c.y,0,false,false,false,menu)==Target{Action::Select,0}));
+            assert((hit(Screen::Home,233,340,0,false,false,false,menu)==Target{Action::Select,0}));
+            for(bool next:{false,true}) {
+                const auto side=menu.carouselSide(next);
+                assert(inSafeCircle(side.x-side.radius,side.y) && inSafeCircle(side.x+side.radius,side.y));
+                assert((c.x-side.x)*(c.x-side.x)+(c.y-side.y)*(c.y-side.y)>(c.radius+side.radius)*(c.radius+side.radius));
+                assert(hit(Screen::Home,side.x,side.y,0,false,false,false,menu).action==(next?Action::Next:Action::Previous));
+            }
+        } else if(layout==HomeLayout::List) {
+            for(int s=0;s<3;++s) {
+                const auto r=menu.listRow(s);
+                assert(inSafeCircle(r.x,r.y) && inSafeCircle(r.x+r.width-1,r.y));
+                assert(inSafeCircle(r.x,r.y+r.height-1) && inSafeCircle(r.x+r.width-1,r.y+r.height-1));
+            }
+            assert((hit(Screen::Home,233,menu.listRow(0).y+34,0,false,false,false,menu)==Target{Action::Previous,0}));
+            assert((hit(Screen::Home,233,menu.listRow(1).y+46,0,false,false,false,menu)==Target{Action::Select,0}));
+            assert((hit(Screen::Home,233,menu.listRow(2).y+34,0,false,false,false,menu)==Target{Action::Next,0}));
+        } else {
+            const auto hub=menu.radialCenter();
+            assert((hit(Screen::Home,hub.x,hub.y,0,false,false,false,menu)==Target{Action::Select,0}));
+            const int items=menu.pageItems();
+            for(int i=0;i<items;++i) {
+                const auto node=menu.radialNode(i);
+                assert(inSafeCircle(node.x-node.radius,node.y) && inSafeCircle(node.x+node.radius,node.y));
+                assert(inSafeCircle(node.x,node.y-node.radius) && inSafeCircle(node.x,node.y+node.radius));
+                assert((hub.x-node.x)*(hub.x-node.x)+(hub.y-node.y)*(hub.y-node.y)>(hub.radius+node.radius)*(hub.radius+node.radius));
+                assert((hit(Screen::Home,node.x,node.y,0,false,false,false,menu)==Target{Action::Open,menu.pageStart()+i}));
+                for(int j=i+1;j<items;++j) {
+                    const auto other=menu.radialNode(j);
+                    assert((node.x-other.x)*(node.x-other.x)+(node.y-other.y)*(node.y-other.y)>(node.radius+other.radius)*(node.radius+other.radius));
+                }
             }
         }
-        for(int slot=0;slot<menu.count();++slot) reachable[menu.app(slot)]=true;
-        const int first=menu.app();
-        menu.apps=true;menu.nextApp(-1);menu.nextApp(1);assert(menu.app()==first);
-        menu.nextSpace(1);assert(!menu.apps && menu.selected==0);
     }
-    for(bool app:reachable) assert(app);
     assert(hit(Screen::Home,0,0,0).action==Action::None);
     assert(hit(Screen::Home,-32768,-32768,0).action==Action::None);
-    assert(homeCount==int(launcher::appCount));
     assert((hit(Screen::System,233,174,2)==Target{Action::Open,2}));
     assert((hit(Screen::System,233,286,3)==Target{Action::Open,3}));
+    bool settingsCovered[settingsTotal]={};
     for(int section=0;section<3;++section) {
         const auto row=settingsRow(section);
         assert((hit(Screen::SettingsMenu,233,row.y+row.height/2,0)==Target{Action::Open,settingsItems[section][0]}));
         for(int i=0;i<settingsCount(section);++i) {
             const int setting=settingsItems[section][i];
+            settingsCovered[setting]=true;
             assert(settingsSection(setting)==section && settingsPosition(setting)==i);
             const auto bounds=menuRow(i%2);
             assert((hit(Screen::SettingsSection,233,bounds.y+bounds.height/2,setting)==Target{Action::Open,setting}));
         }
     }
+    for(bool covered:settingsCovered) assert(covered);
     assert(hit(Screen::UsbControl,233,372,0).action==Action::Select);
     assert(hit(Screen::UsbControl,112,84,0).action==Action::Back);
     assert(hit(Screen::UsbControl,233,200,0).action==Action::None);
@@ -228,6 +277,15 @@ void touchNavigation() {
     assert(sfx::packIndex("unknown")==-1 && sfx::packIndex("")==-1);
     assert(sfx::packIndex(std::string_view("minimal\0other",13))==-1);
     assert(sliderValue(5,109)==0 && sliderValue(5,357)==int(ui::themes.size())-1);
+    assert(sliderValue(7,109)==0 && sliderValue(7,357)==int(ui::layoutIds.size())-1);
+    assert(sliderValue(8,109)==0 && sliderValue(8,357)==int(ui::statusIds.size())-1);
+    assert(sliderValue(9,109)==0 && sliderValue(9,357)==int(ui::buttonIds.size())-1);
+    assert(sliderValue(9,232)==0 && sliderValue(9,233)==1);
+    for(int x=-10;x<480;++x) {
+        assert(sliderValue(7,x)>=0 && sliderValue(7,x)<int(ui::layoutIds.size()));
+        assert(sliderValue(8,x)>=0 && sliderValue(8,x)<int(ui::statusIds.size()));
+        assert(sliderValue(9,x)>=0 && sliderValue(9,x)<int(ui::buttonIds.size()));
+    }
     for (size_t i=0;i<ui::themes.size();++i) assert(ui::themeIndex(ui::themes[i].id)==int(i));
     assert(ui::themeIndex("unknown")==-1 && ui::themeIndex("")==-1);
     assert(ui::themeIndex(std::string_view("lime\0other",10))==-1);
@@ -271,10 +329,12 @@ void touchGestures() {
 
 void quickControls() {
     using namespace ui;
-    for(const auto panel:{quickPanel,quietToggle})
+    for(const auto panel:{quickPanel,quietToggle,quickLayoutCard,quickStatusCard})
         for(const int x:{panel.x,panel.x+panel.width-1})
             for(const int y:{panel.y,panel.y+panel.height-1})
                 assert((Circle{233,233,232}.contains(x,y)));
+    assert(quickLayoutCard.y>176+24 && quickLayoutCard.y+quickLayoutCard.height<=quickStatusCard.y);
+    assert(quickStatusCard.y+quickStatusCard.height<=quickPanel.y+quickPanel.height);
     assert(quietToggle.contains(233,253) && quietToggle.contains(233,300));
     assert(!quietToggle.contains(quickClose.x,quickClose.y));
     const auto swipe=[](int x,int y,int dx,int dy,bool panel=false,bool slider=false) {
