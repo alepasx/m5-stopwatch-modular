@@ -11,10 +11,10 @@ Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**, con l
 - Attivare, nascondere e riordinare le pagine dall'app; scegliere quella iniziale.
 - Modificare nome, due righe, immagine e URL del portfolio. Il badge alterna la presentazione a un QR a tutto schermo, anche senza telefono collegato.
 - Usare quadranti, cronometro con 100 giri ed esportazione CSV, timer, sveglie settimanali e Pomodoro.
-- Collegare Home Assistant tramite Wi-Fi/MQTT o ponte HTTPS Android, gestire preferiti e Spotify.
+- Collegare Home Assistant tramite Wi-Fi/MQTT o ponte HTTPS Android, gestire preferiti e controllare media generici su telefono Android via BLE, PC via USB-C o Home Assistant (Spotify, VLC, YouTube, YT Music).
 - Registrare, scaricare, ascoltare e condividere note vocali; trascriverle offline importando un modello Vosk.
-- Usare l'M5 come telecomando presentazioni o ponte USB per mouse e tastiera.
-- Aggiungere pagine native indipendenti: IMU, spettro audio, FluidBox e ruota casuale sono già disponibili come moduli facoltativi.
+- Usare l'M5 come telecomando presentazioni o ponte USB per mouse, tastiera e tasti media PC.
+- Aggiungere pagine native indipendenti: IMU, spettro audio e ruota casuale sono già disponibili come moduli facoltativi.
 
 ## Installazione
 

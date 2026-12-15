@@ -25,12 +25,12 @@ struct ModuleVisual {
     uint32_t color;
 };
 
-constexpr std::array<ModuleVisual, 17> moduleVisuals = {{
+constexpr std::array<ModuleVisual, 16> moduleVisuals = {{
     {"home", ui::Icon::House, 0x64d2ff},
     {"notes", ui::Icon::Mic, 0xffb36b},
     {"badge", ui::Icon::Badge, 0x6ce1e9},
     {"clock", ui::Icon::Clock, 0xf2f6ff},
-    {"spotify", ui::Icon::Music, 0x5be487},
+    {"media", ui::Icon::Music, 0x5be487},
     {"usb", ui::Icon::Usb, 0x8cc8ff},
     {"key", ui::Icon::Key, 0xffd377},
     {"system", ui::Icon::Sliders, 0xb6c2d4},
@@ -41,7 +41,6 @@ constexpr std::array<ModuleVisual, 17> moduleVisuals = {{
     {"alarms", ui::Icon::Bell, 0xffd166},
     {"imu", ui::Icon::Compass, 0x73e2a7},
     {"fft", ui::Icon::Spectrum, 0x78acff},
-    {"fluid", ui::Icon::Droplet, 0x5ce1e6},
     {"wheel", ui::Icon::Wheel, 0xff9ec7},
 }};
 
@@ -87,9 +86,9 @@ String liveBadge(int app, const HomeLive& live, bool& activeDot) {
     if (id == "notes" && live.noteCount > 0) {
         return String(unsigned(live.noteCount)) + (live.noteCount == 1 ? " " + String(i18n::text("Nota")) : " " + String(i18n::text("Note")));
     }
-    if (id == "spotify" && (live.spotifyPlaying || !live.spotifyTitle.isEmpty())) {
-        activeDot = live.spotifyPlaying;
-        return !live.spotifyTitle.isEmpty() ? live.spotifyTitle : String(i18n::text("In riproduzione"));
+    if (id == "media" && (live.mediaPlaying || !live.mediaTitle.isEmpty())) {
+        activeDot = live.mediaPlaying;
+        return !live.mediaTitle.isEmpty() ? live.mediaTitle : String(i18n::text("In riproduzione"));
     }
     if (id == "usb" && live.usb) {
         activeDot = true;

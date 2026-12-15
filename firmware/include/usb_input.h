@@ -8,6 +8,25 @@
 #include <string_view>
 
 namespace usb_input {
+namespace consumer {
+inline constexpr uint16_t playPause = 0x00CD;
+inline constexpr uint16_t nextTrack = 0x00B5;
+inline constexpr uint16_t prevTrack = 0x00B6;
+inline constexpr uint16_t stop = 0x00B7;
+inline constexpr uint16_t mute = 0x00E2;
+inline constexpr uint16_t volumeUp = 0x00E9;
+inline constexpr uint16_t volumeDown = 0x00EA;
+}
+inline uint16_t mediaUsage(std::string_view name) {
+    if(name=="play_pause" || name=="play" || name=="pause" || name=="toggle") return consumer::playPause;
+    if(name=="next") return consumer::nextTrack;
+    if(name=="previous") return consumer::prevTrack;
+    if(name=="stop") return consumer::stop;
+    if(name=="mute") return consumer::mute;
+    if(name=="volume_up") return consumer::volumeUp;
+    if(name=="volume_down") return consumer::volumeDown;
+    return 0;
+}
 struct Stroke { uint8_t key=0, modifiers=0; };
 struct Report {
     uint8_t id=0, size=0;
@@ -90,7 +109,7 @@ public:
     void state(bool active,bool usb,bool phone,uint32_t now) {
         if(active==active_ && usb==usb_ && phone==phone_) return;
         active_=active;usb_=usb;phone_=phone;
-        ++session_;fault_=false;clear();release_=usb?2:0;lastProgress_=now;
+        ++session_;fault_=false;clear();release_=usb?3:0;lastProgress_=now;
     }
     bool active() const { return active_; }
     bool connected() const { return usb_; }
@@ -132,6 +151,11 @@ public:
             }
             if(count*2>maxReports-count_) return i18n::text("Coda USB piena");
             for(size_t i=0;i<count;++i) { push(keyboard(strokes[i]));push(keyboard({})); }
+        } else if(kind=="media") {
+            const uint16_t usage=mediaUsage(value["media"] | "");
+            if(!usage) return i18n::text("Comando media non valido");
+            if(count_>maxReports-2) return i18n::text("Coda USB piena");
+            push(consumer(usage));push(consumer(0));
         } else return i18n::text("Comando USB non valido");
         if(!started_) { started_=true;lastProgress_=now; }
         return nullptr;
@@ -142,9 +166,15 @@ public:
         if(!started_) { started_=true;lastProgress_=now; }
         return true;
     }
+    bool media(uint16_t usage,uint32_t now) {
+        if(!available() || !usage || count_>maxReports-2) return false;
+        push(consumer(usage));push(consumer(0));
+        if(!started_) { started_=true;lastProgress_=now; }
+        return true;
+    }
     bool next(Report& out,uint32_t now) {
         if(count_ && uint32_t(now-lastProgress_)>=1500) failed(now);
-        if(release_) { out=release_==2?keyboard({}):mouse(0);return true; }
+        if(release_) { out=release_==3?keyboard({}):release_==2?mouse(0):consumer(0);return true; }
         if(!count_) return false;
         out=reports_[head_];return true;
     }
@@ -153,11 +183,14 @@ public:
         else if(count_) { head_=(head_+1)%maxReports;--count_; }
         lastProgress_=now;if(!count_) started_=false;
     }
-    void failed(uint32_t now) { clear();fault_=true;++session_;release_=usb_?2:0;lastProgress_=now; }
+    void failed(uint32_t now) { clear();fault_=true;++session_;release_=usb_?3:0;lastProgress_=now; }
 private:
     static Report keyboard(Stroke stroke) { Report r{1,8,{}};r.bytes[0]=stroke.modifiers;r.bytes[2]=stroke.key;return r; }
     static Report mouse(uint8_t button,int x=0,int y=0,int wheel=0) {
         return {2,5,{button,uint8_t(x),uint8_t(y),uint8_t(wheel),0}};
+    }
+    static Report consumer(uint16_t usage) {
+        return {3,2,{uint8_t(usage&0xff),uint8_t(usage>>8),0,0,0,0,0,0}};
     }
     void clear() { head_=count_=0;started_=false; }
     void push(Report report) { reports_[(head_+count_)%maxReports]=report;++count_; }

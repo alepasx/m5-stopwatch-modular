@@ -16,7 +16,7 @@ def function(signature):
 functions = [function(signature) for signature in (
     "bool canSave()", "void sound(sfx::Cue cue, bool preview=false)",
     "void toast(const String& text)", "void vibrate(uint32_t duration = 35, bool test = false)",
-    "void applySettings()", "void showQuickPanel(bool open)", "void toggleQuiet()",
+    "void setPowerLed(bool on)", "void applySettings()", "void showQuickPanel(bool open)", "void toggleQuiet()",
     "void playNote()", "bool remoteOutput(const String& action)",
     "void diagnosticAction()", "void startRecording(bool fromTouch)",
 )]

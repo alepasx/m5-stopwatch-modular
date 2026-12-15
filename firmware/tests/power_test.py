@@ -32,7 +32,7 @@ bool quickPanelOpen=false,dirty=false;
 size_t diagnostic=0;
 int batteryLevel=-1,batteryMv=-1;
 uint32_t lastBatteryRead=0;
-uint32_t lastInteraction=0;
+uint32_t lastInteraction=0,badgeQrUntil=0;
 bool displayDimmed=false;
 struct {
     bool badgeAnimate=true,badgeAutoRotate=true,badgeKeepAwake=false,clockKeepAwake=false;
@@ -99,6 +99,7 @@ struct NoteTransfer {
 struct Companion {
     bool pairingFlag=false,linked_=false,authenticated_=false,reject_=false,advertise_=false;
     bool subscribed_=false,notesChanged_=false;
+    size_t mediaCount_=0;
     Text response_;
     struct { std::string data;const std::string& value() const { return data; } } line_;
     Work relay_;
@@ -157,8 +158,10 @@ int main() {
     updateCpu(++now,cpuWorkPending());assert(frequency==240);
     packets=0;idle();
     companion.notesChanged_=true;assert(companion.hasWork());
+    companion.notesChanged_=false;companion.mediaCount_=1;assert(companion.hasWork());
     companion.authenticated_=companion.subscribed_=false;
     assert(!companion.hasWork()); // A queued note with no phone must not prevent idle.
+    companion.mediaCount_=0;
     companion.linked_=true;assert(companion.hasWork());companion.linked_=false;
     companion.pairingFlag=true;assert(companion.hasWork());companion.pairingFlag=false;
     auto& transfer=companion.noteTransfer_;

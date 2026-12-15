@@ -20,22 +20,25 @@ int main() {
     assert(p.position(499)==6000 && p.fresh(499));
     p.durationMs=0;assert(p.position(499)==0);
     using namespace ui;
-    for(auto target:{musicPrevious,musicPlay,musicNext})
+    for(auto target:{musicPrevious,musicPlay,musicNext,musicVolDown,musicVolUp})
         assert((Circle{233,233,232-target.radius}.contains(target.x,target.y)));
-    assert(hit(Screen::Spotify,233,416,0).action==Action::Select);
-    assert(hit(Screen::Spotify,151,410,0).action==Action::Previous);
-    assert(hit(Screen::Spotify,315,410,0).action==Action::Next);
-    assert(hit(Screen::Spotify,245,79,0).action==Action::Open);
-    assert(hit(Screen::Spotify,112,84,0).action==Action::Back);
-    assert(hit(Screen::Spotify,0,0,0).action==Action::None);
+    assert(hit(Screen::Media,233,416,0).action==Action::Select);
+    assert(hit(Screen::Media,151,410,0).action==Action::Previous);
+    assert(hit(Screen::Media,315,410,0).action==Action::Next);
+    assert(hit(Screen::Media,74,205,0).action==Action::Decrease);
+    assert(hit(Screen::Media,392,205,0).action==Action::Increase);
+    assert(hit(Screen::Media,245,79,0).action==Action::Open);
+    assert(hit(Screen::Media,112,84,0).action==Action::Back);
+    assert(hit(Screen::Media,0,0,0).action==Action::None);
     for(auto point:{std::pair{233,200},std::pair{139,111},std::pair{326,298}})
-        assert(hit(Screen::Spotify,point.first,point.second,0).action==Action::Select);
+        assert(hit(Screen::Media,point.first,point.second,0).action==Action::Select);
     for(auto point:{std::pair{138,200},std::pair{327,200},std::pair{233,110},std::pair{233,299}})
-        assert(hit(Screen::Spotify,point.first,point.second,0).action==Action::None);
-    assert(hit(Screen::Spotify,233,200,0,true).action==Action::None);
+        assert(hit(Screen::Media,point.first,point.second,0).action==Action::None);
+    assert(hit(Screen::Media,233,200,0,true).action==Action::None);
     assert((hit(Screen::MusicSources,200,242,4)==Target{Action::Open,4}));
-    assert((hit(Screen::MusicMenu,233,185,0)==Target{Action::Open,0}));
-    assert((hit(Screen::MusicMenu,233,277,0)==Target{Action::Open,1}));
+    assert((hit(Screen::MusicMenu,233,165,0)==Target{Action::Open,0}));
+    assert((hit(Screen::MusicMenu,233,242,0)==Target{Action::Open,1}));
+    assert((hit(Screen::MusicMenu,233,319,0)==Target{Action::Open,2}));
     assert((hit(Screen::MusicPlaylists,233,248,4)==Target{Action::Open,4}));
     assert(hit(Screen::MusicPlaylists,233,248,-1).action==Action::None);
     assert(hit(Screen::MusicPlaylists,233,399,-1).action==Action::Select);
@@ -81,6 +84,26 @@ int main() {
     assert(music::parse(data.as<JsonObjectConst>(),p,1000) && p.allows(music::Command::Source,1000));
     data["sources"].to<JsonArray>().add(std::string(129,'a'));
     assert(!music::parse(data.as<JsonObjectConst>(),p,1000));
+    assert(music::targetIndex("auto")==0 && music::targetIndex("phone")==1 && music::targetIndex("usb")==2 && music::targetIndex("ha")==3);
+    assert(music::targetIndex("")==-1 && music::targetIndex("bad")==-1);
+    JsonDocument phoneDoc;
+    assert(!deserializeJson(phoneDoc,R"({"state":"playing","title":"Strobe","artist":"deadmau5","app":"VLC","source":"VLC","sources":["Spotify","VLC","YT Music"],"position_ms":15000,"duration_ms":637000,"volume":72,"muted":false,"rich":true,"can_play":true,"can_pause":true,"can_next":true,"can_previous":true,"can_volume":true,"can_mute":true})"));
+    music::Playback phone;
+    assert(music::parsePhone(phoneDoc.as<JsonObjectConst>(),phone,2000));
+    assert(phone.playing && phone.available && phone.phoneRich && phone.app=="VLC" && phone.volume==72 && !phone.muted);
+    assert(phone.sources.size()==3 && phone.canVolume && phone.canMute && phone.allows(music::Command::VolumeUp,2000));
+    JsonDocument fallbackPhone;
+    assert(!deserializeJson(fallbackPhone,R"({"state":"idle"})"));
+    assert(music::parsePhone(fallbackPhone.as<JsonObjectConst>(),phone,3000));
+    assert(!phone.playing && phone.available && !phone.phoneRich && phone.canPlay && phone.canVolume);
+    phoneDoc["state"]="unknown";
+    assert(!music::parsePhone(phoneDoc.as<JsonObjectConst>(),phone,2000));
+    phoneDoc["state"]="paused";phoneDoc["volume"]=101;
+    assert(!music::parsePhone(phoneDoc.as<JsonObjectConst>(),phone,2000));
+    phoneDoc["volume"]=50;
+    auto tooMany=phoneDoc["sources"];
+    for(int i=0;i<10;++i) tooMany.add("P"+std::to_string(i));
+    assert(!music::parsePhone(phoneDoc.as<JsonObjectConst>(),phone,2000));
     uint8_t jpeg[]={0xff,0xd8,0xff,0xc0,0,8,8,1,44,1,44,3};
     assert(music::imageFormat(jpeg,sizeof(jpeg))==music::ImageFormat::Jpeg);
     for(size_t n=0;n<sizeof(jpeg);++n) assert(music::imageFormat(jpeg,n)==music::ImageFormat::Invalid);

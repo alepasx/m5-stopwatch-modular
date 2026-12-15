@@ -1,0 +1,142 @@
+blueprint:
+  name: StopWatch — Generic Media Player
+  description: >-
+    Connect StopWatch to any Home Assistant media_player (Spotify, VLC,
+    Music Assistant, Cast, YouTube or local speakers) over the existing
+    MQTT broker. Create one automation per StopWatch.
+  domain: automation
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    stopwatch:
+      name: StopWatch
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+              manufacturer: M5Stack
+              model: StopWatch C152
+            - integration: mqtt
+              manufacturer: M5Stack
+              model: StopWatch C152 · firmware personale
+    player:
+      name: Media player
+      selector:
+        entity:
+          filter:
+            - domain: media_player
+    ha_url:
+      name: Home Assistant address for artwork
+      description: >-
+        Example http://192.168.1.20:8123, without a trailing slash.
+        Leave empty to use the Home Assistant address already saved on StopWatch.
+      default: ""
+      selector:
+        text: {}
+
+variables:
+  device_id: !input stopwatch
+  entity: !input player
+  ha_url: !input ha_url
+  mqtt_id: >-
+    {% set ns = namespace(id='') %}
+    {% for domain, identifier in device_attr(device_id, 'identifiers') or [] %}
+      {% if domain == 'mqtt' and identifier.startswith('stopwatch_') %}
+        {% set ns.id = identifier %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.id }}
+
+triggers:
+  - trigger: mqtt
+    topic: stopwatch/+/music/request
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ mqtt_id | regex_match('^stopwatch_[0-9a-f]{12}$')
+         and trigger.topic.split('/')[1] == mqtt_id }}
+
+actions:
+  - variables:
+      request: "{{ trigger.payload_json if trigger.payload_json is defined and trigger.payload_json is mapping else {} }}"
+      command: "{{ request.get('command', '') }}"
+      services:
+        play: media_play
+        pause: media_pause
+        next: media_next_track
+        previous: media_previous_track
+        volume_up: volume_up
+        volume_down: volume_down
+  - condition: template
+    value_template: >-
+      {{ request.get('request') is integer and request.request is not boolean
+         and 0 <= request.request <= 4294967295
+         and command in ['refresh','play','pause','next','previous','volume_up','volume_down','mute','source']
+         and (command == 'refresh' or
+              (0 <= as_timestamp(now()) - (request.get('sent_at', 0) | float(0)) <= 5))
+         and (command != 'source' or request.get('source', '') in (state_attr(entity,'source_list') or [])) }}
+  - if: "{{ command != 'refresh' and states(entity) not in ['unknown','unavailable','off'] }}"
+    then:
+      - choose:
+          - conditions: "{{ command == 'source' }}"
+            sequence:
+              - action: media_player.select_source
+                target:
+                  entity_id: "{{ entity }}"
+                data:
+                  source: "{{ request.source }}"
+          - conditions: "{{ command == 'mute' }}"
+            sequence:
+              - action: media_player.volume_mute
+                target:
+                  entity_id: "{{ entity }}"
+                data:
+                  is_volume_muted: "{{ not (state_attr(entity, 'is_volume_muted') | bool(false)) }}"
+        default:
+          - action: "media_player.{{ services[command] }}"
+            target:
+              entity_id: "{{ entity }}"
+    else:
+      - action: homeassistant.update_entity
+        target:
+          entity_id: "{{ entity }}"
+        continue_on_error: true
+  - action: mqtt.publish
+    data:
+      topic: "stopwatch/{{ mqtt_id }}/music/result"
+      qos: 0
+      retain: false
+      payload: >-
+        {% set duration = [[state_attr(entity,'media_duration') | float(0),0] | max,604800] | min %}
+        {% set position = state_attr(entity,'media_position') | float(0) %}
+        {% set updated = as_timestamp(state_attr(entity,'media_position_updated_at'),as_timestamp(now())) %}
+        {% if states(entity) == 'playing' %}
+          {% set position = position + [0,as_timestamp(now()) - updated] | max %}
+        {% endif %}
+        {% set ns = namespace(sources=[]) %}
+        {% for source in (state_attr(entity,'source_list') or [])[:12] %}
+          {% if source is string and source.encode('utf-8') | length <= 128 %}
+            {% set ns.sources = ns.sources + [source] %}
+          {% endif %}
+        {% endfor %}
+        {% set vol = state_attr(entity,'volume_level') %}
+        {{ {'request':request.request,
+            'success':states(entity) not in ['unknown','unavailable'],
+            'playback':{'state':states(entity),
+              'title':(state_attr(entity,'media_title') or '')[:64],
+              'artist':(state_attr(entity,'media_artist') or state_attr(entity,'app_name') or '')[:64],
+              'app':(state_attr(entity,'app_name') or '')[:32],
+              'source':(state_attr(entity,'source') or '')[:128],
+              'sources':ns.sources,
+              'volume':((vol | float * 100) | round | int) if vol is number else -1,
+              'muted':state_attr(entity,'is_volume_muted') | bool(false),
+              'image':(state_attr(entity,'entity_picture') or '')[:1024],
+              'ha_url':ha_url | trim,
+              'features':state_attr(entity,'supported_features') | int(0),
+              'duration_ms':(duration * 1000) | int,
+              'position_ms':([[position,0] | max,duration] | min * 1000) | int}}
+           | to_json(ensure_ascii=False) }}
+
+mode: single
+max_exceeded: silent

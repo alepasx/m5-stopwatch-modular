@@ -2,6 +2,7 @@
 
 #include <BLEDevice.h>
 #include <BLESecurity.h>
+#include <array>
 #include <atomic>
 #include <freertos/queue.h>
 #include "ble_protocol.h"
@@ -35,6 +36,7 @@ public:
     bool relayReady() const { return connected() && subscribed_ && relay_.enabled(); }
     bool queueRelay(phone::Kind kind,const String& payload);
     bool pollRelay(phone::Kind kind,String& payload);
+    bool queueMediaCommand(const String& command,const String& source="");
 
 private:
     struct Packet { uint32_t session; uint16_t size; uint8_t bytes[512]; };
@@ -70,6 +72,9 @@ private:
     String name_, response_;
     BleLine line_;
     phone::Relay relay_;
+    struct MediaEvent { String command, source; };
+    std::array<MediaEvent,4> mediaEvents_{};
+    size_t mediaHead_=0, mediaCount_=0;
     size_t sent_ = 0;
     uint32_t connectedAt_ = 0, transferSession_ = 0;
     std::atomic<uint32_t> session_{0}, pairingUntil_{0}, passkey_{0};

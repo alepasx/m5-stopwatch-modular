@@ -157,11 +157,6 @@ void icon(M5Canvas& c, Icon name, int cx, int cy, int size, uint32_t color, uint
         }
         break;
     }
-    case Icon::Droplet:
-        arc(12,14.5f,6.2f,-15,195);
-        stroke(12,3.5f,6.0f,13.0f);stroke(12,3.5f,18.0f,13.0f);
-        arc(12,14.5f,3.4f,115,175);
-        break;
     case Icon::Wheel:
         arc(12,13,8.5f,0,360);
         for(int i=0;i<6;++i) {

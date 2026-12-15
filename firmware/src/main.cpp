@@ -55,7 +55,8 @@ size_t clockItem=0;
 size_t musicSource=0;
 size_t musicMenu=0,playlistItem=0;
 bool playlistRequested=false;
-uint32_t lastMusicRead=0;
+uint32_t lastMusicRead=0,lastPhoneMediaRefresh=0;
+music::Playback phonePlayback;
 MusicArtwork musicArtwork;
 UsbControl usbControl;
 bool usbPaused=false;
@@ -119,6 +120,30 @@ void deviceStatus(JsonObject out);
 Portal portal(settings, notes, canSave, onSettingsSaved);
 Companion companion(settings, notes, badgeApp, usbControl, canSave, onSettingsSaved, remoteOutput, extraStatus);
 MqttBridge mqtt(settings, canSave, onSettingsSaved, remoteOutput, deviceStatus);
+
+music::Target activeMediaTarget() {
+    if(settings.mediaTarget!=uint8_t(music::Target::Auto) && settings.mediaTarget<music::targetIds.size())
+        return music::Target(settings.mediaTarget);
+    if(companion.connected() && (phonePlayback.playing || (phonePlayback.phoneRich && !phonePlayback.title.empty())))
+        return music::Target::Phone;
+    if(usbControl.connected()) return music::Target::Usb;
+    if(companion.connected()) return music::Target::Phone;
+    if(mqtt.available()) return music::Target::HomeAssistant;
+    return music::Target::Phone;
+}
+const music::Playback& activePlayback() {
+    static const music::Playback usbEmpty{};
+    switch(activeMediaTarget()) {
+    case music::Target::Phone: return phonePlayback;
+    case music::Target::Usb: return usbEmpty;
+    case music::Target::HomeAssistant:
+    case music::Target::Auto: return mqtt.playback();
+    }
+    return mqtt.playback();
+}
+bool usbLocalActive() {
+    return screen==Screen::Slides || ((screen==Screen::Media || screen==Screen::MusicMenu) && activeMediaTarget()==music::Target::Usb);
+}
 
 void updateCpu(uint32_t now,bool working,bool drawing=false) {
     if(working) lastCpuWork=now;
@@ -189,6 +214,11 @@ void vibrate(uint32_t duration = 35, bool test = false) {
     vibrationUntil = millis() + duration;
 }
 
+void setPowerLed(bool on) {
+    M5.Power.setLed(on ? 255 : 0);
+    M5.Power.M5pm1.setLedEnLevel(on);
+}
+
 void applySettings() {
     ui::setTheme(settings.colorTheme);
     homeMenu.layout=ui::HomeLayout(settings.homeLayout);
@@ -199,7 +229,7 @@ void applySettings() {
         M5.Speaker.setVolume(0);
         M5.Speaker.stop();
         M5.Power.setVibration(0); vibrationUntil=0;
-        M5.Power.setLed(0); ledOn=false;
+        setPowerLed(false); ledOn=false;
     } else M5.Speaker.setVolume(policy::speakerVolume(notes.playing()?settings.noteVolume:settings.volume));
     dirty = true;
 }
@@ -269,7 +299,7 @@ bool remoteOutput(const String& action) {
         if (!M5.Speaker.begin()) return false;
         M5.Speaker.setVolume(policy::speakerVolume(settings.volume));
         M5.Speaker.tone(880, 180);
-    } else if (action == "led") { ledOn = !ledOn; M5.Power.setLed(ledOn ? 255 : 0); }
+    } else if (action == "led") { ledOn = !ledOn; setPowerLed(ledOn); }
     else return false;
     return true;
 }
@@ -300,7 +330,7 @@ void changeScreen(Screen next) {
     if(displayDimmed && screen!=next) { displayDimmed=false; if(!screenOff) M5.Display.setBrightness(settings.brightness); }
     if(next==Screen::Badge) { badgeControlsUntil=0; notice=""; }
     if(next==Screen::Clock) { clockControlsUntil=millis()+4000;notice=""; }
-    if(next==Screen::Spotify || next==Screen::MusicSources || next==Screen::MusicMenu || next==Screen::MusicPlaylists) { lastMusicRead=millis()-5000;notice=""; }
+    if(next==Screen::Media || next==Screen::MusicSources || next==Screen::MusicMenu || next==Screen::MusicPlaylists) { lastMusicRead=millis()-5000;lastPhoneMediaRefresh=millis()-10000;notice=""; }
     if(next==Screen::MusicPlaylists) { playlistRequested=false;playlistItem=0; }
     if(next==Screen::ActionConfirm || next==Screen::Light || next==Screen::LightConfirm) { notice="";adjustOption=false; }
     if(settingPreview>=0) { settingPreview=-1; applySettings(); }
@@ -310,11 +340,11 @@ void changeScreen(Screen next) {
     if (screen == Screen::Companion && next != Screen::Companion) portal.stop();
     if (screen == Screen::Pairing && next != Screen::Pairing) companion.closePairing();
     if (screen == Screen::Diagnostics) {
-        M5.Power.setLed(0); ledOn = false;
+        setPowerLed(false); ledOn = false;
     }
     screen = next;
     security_key::update(screen==Screen::SecurityKey && !quickPanelOpen && !notes.busy(),M5.BtnA.isPressed(),M5.BtnB.isPressed());
-    usbControl.update(((screen==Screen::UsbControl && !usbPaused) || screen==Screen::Slides) && !quickPanelOpen && !notes.busy(),companion.connected(),millis(),screen==Screen::Slides);
+    usbControl.update(((screen==Screen::UsbControl && !usbPaused) || usbLocalActive()) && !quickPanelOpen && !notes.busy(),companion.connected(),millis(),usbLocalActive());
     if (next == Screen::Companion && !portal.start()) toast(i18n::text("Avvio Wi-Fi companion fallito"));
     dirty = true;
 }
@@ -401,9 +431,18 @@ scene_ui::HomeLive buildHomeLive() {
         if(modular::services().alarms[i].enabled) ++live.armedAlarms;
     }
     live.noteCount=notes.count();
-    const auto& player=mqtt.playback();
-    live.spotifyPlaying=player.playing;
-    if(!player.title.empty()) live.spotifyTitle=player.title.c_str();
+    const auto mediaTarget=activeMediaTarget();
+    if(mediaTarget==music::Target::Phone) {
+        live.mediaPlaying=companion.connected() && phonePlayback.playing;
+        if(companion.connected()) live.mediaTitle=!phonePlayback.title.empty()?phonePlayback.title.c_str():phonePlayback.app.c_str();
+    } else if(mediaTarget==music::Target::Usb) {
+        live.mediaPlaying=usbControl.connected();
+        if(usbControl.connected()) live.mediaTitle="USB PC";
+    } else {
+        const auto& player=mqtt.playback();
+        live.mediaPlaying=player.playing;
+        if(!player.title.empty()) live.mediaTitle=player.title.c_str();
+    }
     live.statusStyle=ui::StatusStyle(settings.statusStyle);
     return live;
 }
@@ -891,15 +930,26 @@ void draw() {
     case Screen::Light: drawLight();break;
     case Screen::Notes: drawNotes(); break;
     case Screen::Badge: drawBadge(); break;
-    case Screen::Spotify: {
-        const bool artwork=musicArtwork.draw(canvas);
-        const String message=!mqtt.available()?i18n::text("Offline · ultimo brano"):!mqtt.playback().fresh(millis()) && !mqtt.playback().title.empty()?i18n::text("Ultimo stato · aggiorno…"):mqtt.musicMessage();
-        music_ui::player(canvas,mqtt.playback(),millis(),mqtt.musicBusy(),message,artwork,musicArtwork.background());
-        ui::connectionIcon(canvas,365,75,mqtt.connected(),!mqtt.connected() && mqtt.available(),musicArtwork.background());
+    case Screen::Media: {
+        const auto target=activeMediaTarget();
+        const auto& player=activePlayback();
+        const bool ha=target==music::Target::HomeAssistant;
+        const bool artwork=ha && musicArtwork.draw(canvas);
+        const uint32_t bg=ha?musicArtwork.background():ui::black;
+        const bool ready=target==music::Target::Phone?companion.connected():target==music::Target::Usb?usbControl.connected():mqtt.available();
+        const String message=ha?(!mqtt.available()?i18n::text("Offline · ultimo brano"):!mqtt.playback().fresh(millis()) && !mqtt.playback().title.empty()?i18n::text("Ultimo stato · aggiorno…"):mqtt.musicMessage()):String();
+        music_ui::player(canvas,player,millis(),ha && mqtt.musicBusy(),message,target,ready,artwork,bg);
+        if(target==music::Target::Phone) ui::icon(canvas,ui::Icon::Bluetooth,365,75,18,companion.connected()?ui::navigation:ui::muted,bg);
+        else if(target==music::Target::Usb) ui::icon(canvas,ui::Icon::Usb,365,75,18,usbControl.connected()?ui::navigation:ui::muted,bg);
+        else ui::connectionIcon(canvas,365,75,mqtt.connected(),!mqtt.connected() && mqtt.available(),bg);
         break;
     }
-    case Screen::MusicSources: music_ui::sources(canvas,mqtt.playback(),musicSource,mqtt.musicBusy());break;
-    case Screen::MusicMenu: music_ui::menu(canvas,musicMenu);break;
+    case Screen::MusicSources: {
+        const auto target=activeMediaTarget();
+        music_ui::sources(canvas,activePlayback(),musicSource,target==music::Target::HomeAssistant && mqtt.musicBusy(),target);
+        break;
+    }
+    case Screen::MusicMenu: music_ui::menu(canvas,musicMenu,music::Target(settings.mediaTarget),activeMediaTarget());break;
     case Screen::MusicPlaylists: music_ui::playlists(canvas,mqtt.playlists(),playlistItem,mqtt.musicBusy(),mqtt.musicMessage());break;
     case Screen::ClockMenu: clock_ui::menu(canvas,clockItem);break;
     case Screen::Clock: {
@@ -957,7 +1007,7 @@ void diagnosticAction() {
         if (groveResult.isEmpty()) groveResult = i18n::text("Nessun dispositivo alimentato rilevato");
         break;
     }
-    case 13: ledOn = !ledOn; M5.Power.setLed(ledOn ? 255 : 0); break;
+    case 13: ledOn = !ledOn; setPowerLed(ledOn); break;
     default: break;
     }
 }
@@ -1024,10 +1074,44 @@ bool applyLight() {
 }
 
 bool musicCommand(music::Command command,const String& source="") {
+    const auto target=activeMediaTarget();
+    if(target==music::Target::Usb) {
+        uint16_t usage=0;
+        switch(command) {
+        case music::Command::Play:
+        case music::Command::Pause:
+        case music::Command::Toggle: usage=usb_input::consumer::playPause;break;
+        case music::Command::Next: usage=usb_input::consumer::nextTrack;break;
+        case music::Command::Previous: usage=usb_input::consumer::prevTrack;break;
+        case music::Command::VolumeUp: usage=usb_input::consumer::volumeUp;break;
+        case music::Command::VolumeDown: usage=usb_input::consumer::volumeDown;break;
+        case music::Command::Mute: usage=usb_input::consumer::mute;break;
+        case music::Command::Refresh: return usbControl.connected();
+        default: break;
+        }
+        if(!usage) { toast(i18n::text("Non supportato in USB"));return false; }
+        if(!usbControl.connected()) { toast(i18n::text("Collega il cavo USB dati"));return false; }
+        if(!usbControl.mediaKey(usage)) { toast(i18n::text("USB occupata: riprova"));return false; }
+        dirty=true;sound(sfx::Cue::Select);return true;
+    }
+    if(target==music::Target::Phone) {
+        if(!companion.connected()) { toast(i18n::text("Collega l'app Android via BLE"));return false; }
+        music::Command effective=command;
+        if((effective==music::Command::Play || effective==music::Command::Pause) && !phonePlayback.phoneRich)
+            effective=music::Command::Toggle;
+        if(effective==music::Command::Playlists || effective==music::Command::Playlist) {
+            toast(i18n::text("Playlist solo in Home Assistant"));return false;
+        }
+        const char* name=music::commandName(effective);
+        if(!*name || !companion.queueMediaCommand(name,source)) {
+            toast(i18n::text("Attendi lettore"));return false;
+        }
+        lastPhoneMediaRefresh=millis();dirty=true;sound(sfx::Cue::Select);return true;
+    }
     if(mqtt.requestMusic(command,source)) { lastMusicRead=millis();dirty=true;sound(sfx::Cue::Select);return true; }
     else if(!mqtt.available()) toast(i18n::text("Collega Wi-Fi o telefono"));
-    else if(mqtt.musicBusy()) toast(i18n::text("Attendi Spotify"));
-    else if(!mqtt.playback().fresh(millis())) { mqtt.requestMusic();toast(i18n::text("Aggiorno Spotify…")); }
+    else if(mqtt.musicBusy()) toast(i18n::text("Attendi lettore"));
+    else if(!mqtt.playback().fresh(millis())) { mqtt.requestMusic();toast(i18n::text("Aggiorno lettore…")); }
     else toast(i18n::text("Comando non disponibile sul lettore"));
     return false;
 }
@@ -1035,7 +1119,7 @@ bool musicCommand(music::Command command,const String& source="") {
 void playlistPage(uint32_t offset) {
     if(mqtt.requestMusic(music::Command::Playlists,"",offset)) {
         playlistRequested=true;playlistItem=0;lastMusicRead=millis();dirty=true;
-    } else toast(mqtt.available()?i18n::text("Attendi Spotify"):i18n::text("Collega Wi-Fi o telefono"));
+    } else toast(mqtt.available()?i18n::text("Attendi lettore"):i18n::text("Collega Wi-Fi o telefono"));
 }
 
 void slideKey(bool next,bool blackout=false) {
@@ -1091,24 +1175,38 @@ void selectAction(bool fromButton=false) {
         }
         break;
     case Screen::Diagnostics: diagnosticAction(); break;
-    case Screen::Spotify: musicCommand(mqtt.playback().playing?music::Command::Pause:music::Command::Play);break;
+    case Screen::Media: {
+        const auto& player=activePlayback();
+        const auto cmd=activeMediaTarget()==music::Target::Usb?music::Command::Toggle:(player.playing?music::Command::Pause:music::Command::Play);
+        musicCommand(cmd);break;
+    }
     case Screen::MusicMenu:
-        if(musicMenu==0) changeScreen(Screen::MusicPlaylists);
-        else {
-            musicSource=0;const auto& p=mqtt.playback();
+        if(musicMenu==0) {
+            settings.mediaTarget=(settings.mediaTarget+1)%music::targetIds.size();
+            if(!canSave() || !settings.save()) { quietSavePending=true;quietSaveFailed=false; }
+            lastMusicRead=millis()-5000;lastPhoneMediaRefresh=millis()-10000;
+            usbControl.update(((screen==Screen::UsbControl && !usbPaused) || usbLocalActive()) && !quickPanelOpen && !notes.busy(),companion.connected(),millis(),usbLocalActive());
+            mqtt.changed();dirty=true;
+        } else if(musicMenu==1) {
+            musicSource=0;const auto& p=activePlayback();
             for(size_t i=0;i<p.sources.size();++i) if(p.sources[i]==p.source) musicSource=i;
             changeScreen(Screen::MusicSources);
+        } else {
+            if(activeMediaTarget()==music::Target::HomeAssistant) changeScreen(Screen::MusicPlaylists);
+            else if(musicCommand(music::Command::Mute)) changeScreen(Screen::Media);
         }
         sound(sfx::Cue::Open);break;
     case Screen::MusicPlaylists:
         if(mqtt.playlists().items.empty()) { playlistRequested=false;dirty=true; }
-        else if(playlistItem<mqtt.playlists().items.size() && musicCommand(music::Command::Playlist,mqtt.playlists().items[playlistItem].uri.c_str())) changeScreen(Screen::Spotify);
+        else if(playlistItem<mqtt.playlists().items.size() && musicCommand(music::Command::Playlist,mqtt.playlists().items[playlistItem].uri.c_str())) changeScreen(Screen::Media);
         break;
-    case Screen::MusicSources:
-        if(musicSource<mqtt.playback().sources.size()) {
-            if(musicCommand(music::Command::Source,mqtt.playback().sources[musicSource].c_str())) changeScreen(Screen::Spotify);
+    case Screen::MusicSources: {
+        const auto& list=activePlayback().sources;
+        if(musicSource<list.size()) {
+            if(musicCommand(music::Command::Source,list[musicSource].c_str())) changeScreen(Screen::Media);
         }
         break;
+    }
     case Screen::ClockMenu: clockPage(clockItem);sound(sfx::Cue::Open);break;
     case Screen::Clock:
         if(fromButton) backAction();else nextClockFace();
@@ -1194,7 +1292,7 @@ void backAction() {
     case Screen::LightConfirm: changeScreen(Screen::HomeAssistant); break;
     case Screen::MusicSources:
     case Screen::MusicPlaylists: changeScreen(Screen::MusicMenu);break;
-    case Screen::MusicMenu: changeScreen(Screen::Spotify);break;
+    case Screen::MusicMenu: changeScreen(Screen::Media);break;
     case Screen::Clock:
     case Screen::Timer:
     case Screen::Stopwatch: changeScreen(Screen::ClockMenu);break;
@@ -1214,8 +1312,8 @@ void nextAction(int direction=1,bool page=false) {
         if(page) homeMenu.nextPage(direction);else homeMenu.move(direction);
         transitionAt=millis();break;
     case Screen::ClockMenu: clockItem=(clockItem+3+direction)%3;break;
-    case Screen::Spotify: musicCommand(direction>0?music::Command::Next:music::Command::Previous);return;
-    case Screen::MusicMenu: musicMenu=(musicMenu+1)%2;break;
+    case Screen::Media: musicCommand(direction>0?music::Command::Next:music::Command::Previous);return;
+    case Screen::MusicMenu: musicMenu=(musicMenu+3+direction)%3;break;
     case Screen::MusicPlaylists: {
         const auto& page=mqtt.playlists();
         if(page.items.empty()) { playlistRequested=false;break; }
@@ -1224,9 +1322,11 @@ void nextAction(int direction=1,bool page=false) {
         }
         playlistItem=(playlistItem+page.items.size()+direction)%page.items.size();break;
     }
-    case Screen::MusicSources:
-        if(!mqtt.playback().sources.empty()) musicSource=(musicSource+mqtt.playback().sources.size()+direction)%mqtt.playback().sources.size();
+    case Screen::MusicSources: {
+        const auto& list=activePlayback().sources;
+        if(!list.empty()) musicSource=(musicSource+list.size()+direction)%list.size();
         break;
+    }
     case Screen::Clock: nextClockFace();return;
     case Screen::Timer: timerSecondaryAction();return;
     case Screen::Stopwatch: stopwatchSecondaryAction();return;
@@ -1241,7 +1341,7 @@ void nextAction(int direction=1,bool page=false) {
     }
     case Screen::Settings: setting=(setting+ui::settingsTotal+direction)%ui::settingsTotal; break;
     case Screen::Diagnostics:
-        M5.Power.setLed(0); ledOn=false; diagnostic=(diagnostic+14+direction)%14; break;
+        setPowerLed(false); ledOn=false; diagnostic=(diagnostic+14+direction)%14; break;
     case Screen::ActionConfirm:
         if(favoriteCanDim()) adjustOption=!adjustOption;break;
     case Screen::Light:
@@ -1402,6 +1502,10 @@ void handleTouch(const ui::Gesture& gesture) {
     case Action::Record: startRecording(true); break;
     case Action::Increase:
     case Action::Decrease:
+        if(screen==Screen::Media) {
+            musicCommand(target.action==Action::Increase?music::Command::VolumeUp:music::Command::VolumeDown);
+            break;
+        }
         if(screen==Screen::MusicPlaylists) {
             const auto& page=mqtt.playlists();
             if(target.action==Action::Increase && page.hasNext()) playlistPage(page.offset+music::playlistPageSize);
@@ -1418,7 +1522,7 @@ void handleTouch(const ui::Gesture& gesture) {
         break;
     case Action::Open:
         if(target.index==99 && (screen==Screen::HomeAssistant || screen==Screen::ActionConfirm)) { openLight();break; }
-        if(screen==Screen::Spotify) {
+        if(screen==Screen::Media) {
             musicMenu=0;changeScreen(Screen::MusicMenu);sound(sfx::Cue::Open);break;
         }
         if(screen==Screen::MusicMenu) { musicMenu=target.index;selectAction();break; }
@@ -1427,7 +1531,8 @@ void handleTouch(const ui::Gesture& gesture) {
             break;
         }
         if(screen==Screen::MusicSources) {
-            if(target.index>=0 && size_t(target.index)<mqtt.playback().sources.size()) {
+            const auto& list=activePlayback().sources;
+            if(target.index>=0 && size_t(target.index)<list.size()) {
                 musicSource=target.index;selectAction();
             }
             break;
@@ -1526,21 +1631,34 @@ bool extension(const String& op,JsonObjectConst input,JsonObject out,String& err
         else { favorite=input["index"].as<unsigned>();if(!favoriteCanDim()) error="Light unavailable";
             else { openLight();lightDraft.value=input["brightness"].as<int>();if(!applyLight()) error="Light command unavailable"; }
         }
+    } else if(op=="media.state") {
+        if(!music::parsePhone(input,phonePlayback,millis())) error="Invalid media state";
+        else if(musicSource>=phonePlayback.sources.size()) musicSource=0;
     } else if(op=="music.get") {
-        const auto& player=mqtt.playback();out["title"]=player.title;out["artist"]=player.artist;out["source"]=player.source;
-        out["playing"]=player.playing;out["available"]=player.available;out["message"]=mqtt.musicMessage();
+        const auto target=activeMediaTarget();
+        const auto& player=activePlayback();
+        out["title"]=player.title;out["artist"]=player.artist;out["source"]=player.source;out["app"]=player.app;
+        out["volume"]=player.volume;out["muted"]=player.muted;out["rich"]=player.phoneRich;
+        out["mode"]=music::targetIds[settings.mediaTarget];out["active_mode"]=music::targetIds[size_t(target)];
+        out["playing"]=player.playing;
+        out["available"]=target==music::Target::Phone?companion.connected():target==music::Target::Usb?usbControl.connected():player.available;
+        out["message"]=target==music::Target::HomeAssistant?mqtt.musicMessage():String();
         auto sources=out["sources"].to<JsonArray>();for(const auto& source:player.sources) sources.add(source);
-        auto playlists=out["playlists"].to<JsonArray>();for(const auto& list:mqtt.playlists().items) { auto item=playlists.add<JsonObject>();item["name"]=list.name;item["uri"]=list.uri; }
-        out["playlist_offset"]=mqtt.playlists().offset;out["playlist_total"]=mqtt.playlists().total;
+        auto playlists=out["playlists"].to<JsonArray>();
+        if(target==music::Target::HomeAssistant) {
+            for(const auto& list:mqtt.playlists().items) { auto item=playlists.add<JsonObject>();item["name"]=list.name;item["uri"]=list.uri; }
+        }
+        out["playlist_offset"]=target==music::Target::HomeAssistant?mqtt.playlists().offset:0;
+        out["playlist_total"]=target==music::Target::HomeAssistant?mqtt.playlists().total:0;
     } else if(op=="music.command") {
         const String command=input["command"] | "";bool valid=false;
-        for(const auto candidate:{music::Command::Refresh,music::Command::Play,music::Command::Pause,music::Command::Next,music::Command::Previous,music::Command::Source,music::Command::Playlists,music::Command::Playlist}) {
+        for(const auto candidate:{music::Command::Refresh,music::Command::Play,music::Command::Pause,music::Command::Toggle,music::Command::Next,music::Command::Previous,music::Command::VolumeUp,music::Command::VolumeDown,music::Command::Mute,music::Command::Source,music::Command::Playlists,music::Command::Playlist}) {
             if(command!=music::commandName(candidate)) continue;
             valid=true;
             const String value=candidate==music::Command::Source?(input["source"] | ""):(input["playlist"] | "");
             if(candidate==music::Command::Playlists) {
                 const unsigned offset=input["offset"] | 0u;
-                if(offset>10000 || offset%8 || !mqtt.requestMusic(candidate,"",offset)) error="Playlist request unavailable";
+                if(activeMediaTarget()!=music::Target::HomeAssistant || offset>10000 || offset%8 || !mqtt.requestMusic(candidate,"",offset)) error="Playlist request unavailable";
             } else if(!musicCommand(candidate,value)) error="Music command unavailable";
             break;
         }
@@ -1551,7 +1669,8 @@ bool extension(const String& op,JsonObjectConst input,JsonObject out,String& err
         else if(action=="stop" && notes.busy()) stopRecording();
         else error="Recording command unavailable";
     } else if(op=="page.open") {
-        const String id=input["id"] | "";
+        const String rawId=input["id"] | "";
+        const String id=rawId=="spotify"?"media":rawId;
         if(id=="launcher") changeScreen(Screen::Home);
         else {
             const int app=launcher::index(id.c_str());bool enabled=false;
@@ -1576,6 +1695,7 @@ void setup() {
     config.fallback_board = m5::board_t::board_M5StopWatch;
     config.serial_baudrate = 115200;
     M5.begin(config);
+    setPowerLed(false);
     Serial.printf("[boot] hardware=%d heap_ok=%d\n", int(M5.getBoard()), heap_caps_check_integrity_all(true));
     if (M5.getBoard() != m5::board_t::board_M5StopWatch) {
         Serial.println(i18n::text("Hardware diverso da M5Stack StopWatch: avvio interrotto."));
@@ -1592,7 +1712,7 @@ void setup() {
     // The default 2 kHz PWM is audible; preserve duty and move the carrier above hearing.
     auto& motorController=static_cast<m5::M5IOE1_Class&>(M5.getIOExpander(0));
     if(!motorController.setPwmFrequency(24000)) Serial.println("[haptics] frequenza silenziosa non impostata");
-    M5.Power.setLed(0);
+    setPowerLed(false);
     memoryOk = checkMemory();
     canvas.setColorDepth(16);
     canvas.setPsram(true);
@@ -1677,7 +1797,7 @@ void loop() {
     const bool stopwatchWasRunning=chronometer.running();chronometer.update(now);
     if(stopwatchWasRunning && !chronometer.running() && screen==Screen::Stopwatch) dirty=true;
     sfx::update();
-    if(usbControl.update(((screen==Screen::UsbControl && !usbPaused) || screen==Screen::Slides) && !quickPanelOpen && !notes.busy(),companion.connected(),now,screen==Screen::Slides)) dirty=true;
+    if(usbControl.update(((screen==Screen::UsbControl && !usbPaused) || usbLocalActive()) && !quickPanelOpen && !notes.busy(),companion.connected(),now,usbLocalActive())) dirty=true;
     if (M5.BtnA.wasPressed()) ++pressesA;
     if (M5.BtnB.wasPressed()) ++pressesB;
     const auto touch=M5.Touch.getDetail();
@@ -1694,7 +1814,7 @@ void loop() {
             controls.suppressTapUntilReleased();
             if(touch.wasPressed()) touchInput.suppressUntilReleased();
             lastBatteryRead=now-30000;
-            if(screen!=Screen::Badge && screen!=Screen::Clock && screen!=Screen::Spotify && screen!=Screen::MusicSources && screen!=Screen::MusicMenu && screen!=Screen::MusicPlaylists)
+            if(screen!=Screen::Badge && screen!=Screen::Clock && screen!=Screen::Media && screen!=Screen::MusicSources && screen!=Screen::MusicMenu && screen!=Screen::MusicPlaylists)
                 notes.warmMicrophone();
             dirty=true;
         }
@@ -1844,22 +1964,30 @@ void loop() {
         toast(i18n::text("Stato non confermato: verifica in Home Assistant"));
     }
     const bool homeVisible=!quickPanelOpen && !screenOff && (screen==Screen::HomeAssistant || screen==Screen::ActionConfirm || screen==Screen::Light || screen==Screen::LightConfirm);
-    const bool musicScreen=screen==Screen::Spotify || screen==Screen::MusicSources || screen==Screen::MusicMenu || screen==Screen::MusicPlaylists;
+    if(!companion.connected() && phonePlayback.available) phonePlayback=music::Playback{};
+    const bool musicScreen=screen==Screen::Media || screen==Screen::MusicSources || screen==Screen::MusicMenu || screen==Screen::MusicPlaylists;
     const bool musicActive=!screenOff && !notes.busy() && musicScreen;
     const bool musicVisible=!quickPanelOpen && musicActive;
+    const auto mediaTarget=activeMediaTarget();
     if(mqtt.pollMusic()) {
         lastMusicRead=now;
-        if(musicSource>=mqtt.playback().sources.size()) musicSource=0;
-        if(playlistItem>=mqtt.playlists().items.size()) playlistItem=0;
+        if(mediaTarget==music::Target::HomeAssistant) {
+            if(musicSource>=mqtt.playback().sources.size()) musicSource=0;
+            if(playlistItem>=mqtt.playlists().items.size()) playlistItem=0;
+        }
         if(musicVisible) dirty=true;
     }
-    const uint32_t musicRefresh=mqtt.musicMessage().isEmpty()?5000:30000;
-    if(musicVisible && screen==Screen::MusicPlaylists && !playlistRequested && !mqtt.musicBusy()) {
-        if(mqtt.requestMusic(music::Command::Playlists)) { playlistRequested=true;lastMusicRead=now; }
-    } else if(musicVisible && !mqtt.musicBusy() && uint32_t(now-lastMusicRead)>=musicRefresh) {
-        if(mqtt.requestMusic()) lastMusicRead=now;
+    if(mediaTarget==music::Target::HomeAssistant) {
+        const uint32_t musicRefresh=mqtt.musicMessage().isEmpty()?5000:30000;
+        if(musicVisible && screen==Screen::MusicPlaylists && !playlistRequested && !mqtt.musicBusy()) {
+            if(mqtt.requestMusic(music::Command::Playlists)) { playlistRequested=true;lastMusicRead=now; }
+        } else if(musicVisible && !mqtt.musicBusy() && uint32_t(now-lastMusicRead)>=musicRefresh) {
+            if(mqtt.requestMusic()) lastMusicRead=now;
+        }
+        if(musicArtwork.update(mqtt.playback(),settings,musicActive,companion,!mqtt.connected() && companion.relayReady()) && musicVisible) dirty=true;
+    } else if(mediaTarget==music::Target::Phone && musicVisible && companion.connected() && uint32_t(now-lastPhoneMediaRefresh)>=10000) {
+        if(companion.queueMediaCommand("refresh")) lastPhoneMediaRefresh=now;
     }
-    if(musicArtwork.update(mqtt.playback(),settings,musicActive,companion,!mqtt.connected() && companion.relayReady()) && musicVisible) dirty=true;
     if(musicVisible && uint32_t(now-lastDraw)>=1000) dirty=true;
     if ((homeVisible || homeCommand.pending()) && settings.favoriteCount && homeOnline &&
         !(settings.favoritesMqtt ? mqtt.busy() : home.busy()) && !notes.busy() &&
@@ -1938,7 +2066,7 @@ void loop() {
         draw();
     }
     portal.update();
-    if(usbControl.update(((screen==Screen::UsbControl && !usbPaused) || screen==Screen::Slides) && !quickPanelOpen && !notes.busy(),companion.connected(),millis(),screen==Screen::Slides)) dirty=true;
+    if(usbControl.update(((screen==Screen::UsbControl && !usbPaused) || usbLocalActive()) && !quickPanelOpen && !notes.busy(),companion.connected(),millis(),usbLocalActive())) dirty=true;
     companion.update();
     mqtt.update(screenOff);
     updateCpu(millis(),cpuWorkPending());

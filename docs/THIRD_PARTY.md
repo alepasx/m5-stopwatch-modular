@@ -5,11 +5,10 @@ Original contributions to M5 StopWatch Modular are MIT licensed. Imported StopWa
 | Component | Version / source | License |
 | --- | --- | --- |
 | StopWatch firmware | skfallin/StopWatch `9b662d0` | MIT |
-| UserDemo references / FluidBox adapter | m5stack/M5StopWatch-UserDemo `83de653` | MIT; see FluidBox notices |
+| UserDemo references | m5stack/M5StopWatch-UserDemo `83de653` | MIT |
 | LVGL | 9.2.2 | MIT |
 | M5Unified / M5GFX | 0.2.27 / 0.2.34 | MIT plus upstream file notices |
 | ArduinoJson | 7.4.2 | MIT |
-| FluidBox solver | imported MIT adaptation | `firmware/src/modules/fluid/THIRD_PARTY_NOTICES.md` |
 | AndroidX / Jetpack Compose | pinned in Gradle | Apache-2.0 |
 | Kotlin / coroutines | 2.1.20 / 1.10.1 | Apache-2.0 |
 | OkHttp | 4.12.0 | Apache-2.0 |

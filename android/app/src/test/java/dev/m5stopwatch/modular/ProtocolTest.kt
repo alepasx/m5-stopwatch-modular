@@ -1,5 +1,6 @@
 package dev.m5stopwatch.modular
 import dev.m5stopwatch.modular.transport.LineFramer
+import dev.m5stopwatch.modular.media.PhoneMediaController
 import dev.m5stopwatch.modular.relay.HomeRelay
 import org.junit.Assert.*
 import org.junit.Test
@@ -41,6 +42,19 @@ class ProtocolTest {
     @Test fun rejectsUnsupportedMusicAndMalformedPlaylist() {
         for(command in listOf("{\"request\":1,\"command\":\"delete\"}","{\"request\":1,\"command\":\"playlists\",\"offset\":3}","{\"request\":1,\"command\":\"playlist\",\"playlist\":\"https://example.com\"}"))
             assertThrows(IllegalArgumentException::class.java) {HomeRelay.validateEvent("music",command,0,100)}
+        for(valid in listOf("volume_up","volume_down","mute"))
+            assertEquals(valid,HomeRelay.validateEvent("music","{\"request\":1,\"command\":\"$valid\",\"sent_at\":100}",0,100).getString("command"))
+    }
+    @Test fun resolvesGenericMediaAppsAndProgress() {
+        assertEquals("Spotify",PhoneMediaController.friendlyAppName("com.spotify.music","Spotify"))
+        assertEquals("VLC",PhoneMediaController.friendlyAppName("org.videolan.vlc","VLC for Android"))
+        assertEquals("YouTube",PhoneMediaController.friendlyAppName("com.google.android.youtube","YouTube"))
+        assertEquals("YT Music",PhoneMediaController.friendlyAppName("com.google.android.apps.youtube.music","YouTube Music"))
+        assertEquals("Audacious",PhoneMediaController.friendlyAppName("org.example.player","Audacious"))
+        assertEquals(15_000L,PhoneMediaController.computePositionMs(10_000L,1_000L,6_000L,1.0f,true,60_000L))
+        assertEquals(10_000L,PhoneMediaController.computePositionMs(10_000L,1_000L,6_000L,1.0f,false,60_000L))
+        assertEquals(60_000L,PhoneMediaController.computePositionMs(55_000L,1_000L,20_000L,1.0f,true,60_000L))
+        assertEquals(0L,PhoneMediaController.computePositionMs(5_000L,1_000L,6_000L,1.0f,true,0L))
     }
     @Test fun firmwarePortfolioQrCanBeDecoded() {
         val file=java.io.File("build/firmware-qr.pgm")

@@ -26,7 +26,7 @@ class HomeRelay(private val url: String, private val token: String) {
                 "favorite" -> { require(Regex("[a-z0-9_]+\\.[a-z0-9_]+").matches(data.getString("entity")) && data.getString("entity").length<=96 && data.get("action") is Boolean)
                     if(data.has("brightness")) require(data.getBoolean("action") && data.getString("entity").startsWith("light.") && data.getInt("brightness") in 0..100)
                 }
-                "music" -> { val command=data.getString("command");require(command in listOf("refresh","play","pause","next","previous","source","playlists","playlist"))
+                "music" -> { val command=data.getString("command");require(command in listOf("refresh","play","pause","next","previous","volume_up","volume_down","mute","source","playlists","playlist"))
                     if(command=="source") require(data.getString("source").toByteArray().size in 1..128)
                     if(command=="playlist") require(Regex("spotify:playlist:[A-Za-z0-9]{22}").matches(data.getString("playlist")))
                     if(command=="playlists") require(data.getInt("offset") in 0..10000 && data.getInt("offset")%8==0)

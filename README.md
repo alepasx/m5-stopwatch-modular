@@ -17,10 +17,10 @@ This is an **alpha implementation**. Compilation, host tests, Android runtime ch
 - **Arrange your pages:** enable, hide and reorder compiled modules; choose the startup page. Settings survive a reboot.
 - **Introduce yourself:** edit your name, two lines, image and portfolio URL; preview the circular card and switch to a full-screen QR. Your badge works without an active phone connection.
 - **Keep time:** six clock faces, stopwatch with up to 100 stored laps and CSV export, timer, weekly alarms and Focus/Pomodoro.
-- **Connect your home:** Home Assistant favorites, MQTT discovery/blueprints, dimmable lights and Spotify controls. Optional phone bridge over HTTPS.
+- **Connect your home & media:** Home Assistant favorites, MQTT discovery/blueprints, dimmable lights, generic phone/USB-C/HA media control (Spotify, VLC, YouTube, YT Music) and optional phone bridge over HTTPS.
 - **Capture ideas:** voice recording, local playback/downloads, sharing and optional offline transcription using an imported Vosk model.
-- **Control a computer:** standalone presentation remote plus USB mouse, scrolling and keyboard input from Android. Supports US and Italian layouts.
-- **Explore the hardware:** IMU, audio spectrum, FluidBox and lucky wheel are separate optional pages.
+- **Control a computer:** standalone presentation remote, USB-C PC media keys, plus USB mouse, scrolling and keyboard input from Android. Supports US and Italian layouts.
+- **Explore the hardware:** IMU, audio spectrum and lucky wheel are separate optional pages.
 - **Keep personal data private:** ignored local `.env`, synthetic examples, private Android storage and Keystore-protected credentials. No project cloud account.
 
 Native firmware pages require a rebuild to add new code. Enabling or hiding an existing page, or changing your badge, does not. System recovery remains accessible. FIDO is retained only as an explicit experimental LAB build.
@@ -79,11 +79,11 @@ cd android
 - [x] Android BLE client, page settings and editable portfolio badge
 - [x] Native timer/stopwatch/alarms, Home Assistant bridge, note transfer and USB controls
 - [ ] Physical C152 + Android pairing, radio/audio and power measurements
-- [ ] Real Home Assistant/Spotify integration validation
+- [ ] Real Home Assistant/media integration validation
 - [ ] Signed release artifacts and broader device testing
 
 ## Credits and license
 
-Built on [skfallin/StopWatch](https://github.com/skfallin/StopWatch) and inspired by [M5Stack's UserDemo](https://github.com/m5stack/M5StopWatch-UserDemo). FluidBox includes its upstream MIT notices. The DIY Badge project informed behavior; its original unlicensed code/assets are not included.
+Built on [skfallin/StopWatch](https://github.com/skfallin/StopWatch) and inspired by [M5Stack's UserDemo](https://github.com/m5stack/M5StopWatch-UserDemo). The DIY Badge project informed behavior; its original unlicensed code/assets are not included.
 
-Original contributions are MIT licensed. Imported code retains its notices. See [upstream provenance](docs/UPSTREAM.md), [third-party notices](docs/THIRD_PARTY.md) and [LICENSE](LICENSE). Spotify and M5Stack names remain their respective owners' trademarks.
+Original contributions are MIT licensed. Imported code retains its notices. See [upstream provenance](docs/UPSTREAM.md), [third-party notices](docs/THIRD_PARTY.md) and [LICENSE](LICENSE). M5Stack remains its owner's trademark.

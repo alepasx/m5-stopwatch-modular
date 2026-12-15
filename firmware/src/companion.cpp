@@ -180,6 +180,8 @@ void Companion::onSubscribe(BLECharacteristic* characteristic, ble_gap_conn_desc
 
 void Companion::resetTransfer() {
     relay_.enable(false);
+    mediaHead_ = mediaCount_ = 0;
+    for (auto& item : mediaEvents_) { item.command = ""; item.source = ""; }
     line_.clear();
     response_ = "";
     sent_ = 0;
@@ -356,7 +358,7 @@ void Companion::request(const std::string& line) {
 
 bool Companion::hasWork() {
     return pairing() || (linked_ && !authenticated_) || reject_ || advertise_ || noteTransfer_.busy() ||
-        (connected() && subscribed_ && (notesChanged_ || !response_.isEmpty() || !line_.value().empty() ||
+        (connected() && subscribed_ && (notesChanged_ || mediaCount_ > 0 || !response_.isEmpty() || !line_.value().empty() ||
         (packets_ && uxQueueMessagesWaiting(packets_)) || relay_.pending()));
 }
 
@@ -405,6 +407,18 @@ void Companion::update() {
         response_ = "{\"id\":0,\"ok\":true,\"event\":\"notes.changed\"}\n";
         sent_ = 0;
     }
+    if (response_.isEmpty() && line_.value().empty() && mediaCount_ > 0) {
+        auto item = mediaEvents_[mediaHead_];
+        mediaEvents_[mediaHead_] = {};
+        mediaHead_ = (mediaHead_ + 1) % mediaEvents_.size();
+        --mediaCount_;
+        JsonDocument event;
+        event["id"] = 0; event["ok"] = true; event["event"] = "media.command";
+        auto data = event["data"].to<JsonObject>();
+        data["command"] = item.command;
+        if (!item.source.isEmpty()) data["source"] = item.source;
+        serializeJson(event, response_); response_ += '\n'; sent_ = 0;
+    }
     for (unsigned int queued = 0; queued < 4 && !response_.isEmpty(); ++queued) {
         if (!connected() || session_.load() != transferSession_) return;
         const uint16_t mtu = server_->getPeerMTU(connection_);
@@ -431,4 +445,12 @@ bool Companion::pollRelay(phone::Kind kind,String& payload) {
     std::string result;
     if(!relay_.take(kind,result)) return false;
     payload=String(result.data(),result.size());return true;
+}
+
+bool Companion::queueMediaCommand(const String& command,const String& source) {
+    if(!connected() || !subscribed_ || command.isEmpty() || mediaCount_==mediaEvents_.size()) return false;
+    const size_t tail=(mediaHead_+mediaCount_)%mediaEvents_.size();
+    mediaEvents_[tail]={command,source};
+    ++mediaCount_;
+    return true;
 }

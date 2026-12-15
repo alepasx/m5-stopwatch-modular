@@ -25,7 +25,7 @@ inline constexpr int index(const char* id) {
 inline constexpr int systemIndex=index("system");
 inline constexpr auto defaultOrder=[] {
     std::array<int,appCount> order{};std::array<bool,appCount> seen{};size_t at=0;
-    for(const char* id:{"home","spotify","notes","badge","clock","focus","system","usb","key","slides"}) {
+    for(const char* id:{"home","media","notes","badge","clock","focus","system","usb","key","slides"}) {
         const int item=index(id);if(item>=0) {order[at++]=item;seen[item]=true;}
     }
     for(size_t i=0;i<appCount;++i) if(!seen[i]) order[at++]=int(i);

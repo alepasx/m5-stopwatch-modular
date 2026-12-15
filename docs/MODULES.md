@@ -46,7 +46,6 @@ Use the `stopwatch-minimal` environment or set one or more build flags to zero:
 ```ini
 -DSTOPWATCH_WITH_IMU=0
 -DSTOPWATCH_WITH_SPECTRUM=0
--DSTOPWATCH_WITH_FLUID=0
 -DSTOPWATCH_WITH_WHEEL=0
 ```
 

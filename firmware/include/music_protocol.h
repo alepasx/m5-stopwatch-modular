@@ -49,8 +49,12 @@ inline const char* commandName(Command c) {
     case Command::Refresh:return "refresh";
     case Command::Play:return "play";
     case Command::Pause:return "pause";
+    case Command::Toggle:return "toggle";
     case Command::Next:return "next";
     case Command::Previous:return "previous";
+    case Command::VolumeUp:return "volume_up";
+    case Command::VolumeDown:return "volume_down";
+    case Command::Mute:return "mute";
     case Command::Source:return "source";
     case Command::Playlists:return "playlists";
     case Command::Playlist:return "playlist";
@@ -70,6 +74,15 @@ inline bool parse(JsonObjectConst data,Playback& output,uint32_t now) {
        !text("source",p.source,512) || !text("image",p.image,1024) || !text("ha_url",p.server,256) ||
        !data["position_ms"].is<uint32_t>() || !data["duration_ms"].is<uint32_t>() ||
        !data["features"].is<uint32_t>() || !data["sources"].is<JsonArrayConst>()) return false;
+    if(!data["app"].isUnbound() && !text("app",p.app,64)) return false;
+    if(!data["volume"].isUnbound()) {
+        if(!data["volume"].is<int>() || data["volume"].as<int>() < -1 || data["volume"].as<int>() > 100) return false;
+        p.volume=data["volume"].as<int>();
+    }
+    if(!data["muted"].isUnbound()) {
+        if(!data["muted"].is<bool>()) return false;
+        p.muted=data["muted"].as<bool>();
+    }
     if(!policy::baseUrl(p.server)) return false;
     if(!p.image.empty() && !artworkUrl(p.image) && !artworkPath(p.image)) p.image.clear();
     p.durationMs=data["duration_ms"].as<uint32_t>();
@@ -78,7 +91,8 @@ inline bool parse(JsonObjectConst data,Playback& output,uint32_t now) {
     p.playing=state=="playing";
     p.available=p.playing || state=="paused";
     const uint32_t features=data["features"].as<uint32_t>();
-    p.canPause=(features&1)!=0;p.canPrevious=(features&16)!=0;p.canNext=(features&32)!=0;
+    p.canPause=(features&1)!=0;p.canVolume=(features&4)!=0 || (features&1024)!=0;p.canMute=(features&8)!=0;
+    p.canPrevious=(features&16)!=0;p.canNext=(features&32)!=0;
     p.canPlay=(features&16384)!=0;p.canSource=(features&2048)!=0;
     p.canPlaylist=(features&512)!=0;
     const auto list=data["sources"].as<JsonArrayConst>();
@@ -89,8 +103,64 @@ inline bool parse(JsonObjectConst data,Playback& output,uint32_t now) {
         if(!s.size() || s.size()>128 || std::strlen(s.c_str())!=s.size()) return false;
         p.sources.emplace_back(s.c_str(),s.size());
     }
-    // Spotify can have available players even when no track is loaded.
+    // Generic and Spotify players can have available targets even when idle.
     if(!p.sources.empty() && state=="idle") p.available=true;
+    p.observedAt=now;output=std::move(p);return true;
+}
+inline bool parsePhone(JsonObjectConst data,Playback& output,uint32_t now) {
+    Playback p;
+    const auto optText=[&](const char* key,std::string& target,size_t max) {
+        if(data[key].isUnbound()) return true;
+        if(!data[key].is<const char*>()) return false;
+        const auto s=data[key].as<JsonString>();
+        if(s.size()>max || std::strlen(s.c_str())!=s.size()) return false;
+        target.assign(s.c_str(),s.size());return true;
+    };
+    if(!data["state"].is<const char*>()) return false;
+    const auto stateStr=data["state"].as<JsonString>();
+    if(std::strlen(stateStr.c_str())!=stateStr.size()) return false;
+    const std::string_view state(stateStr.c_str(),stateStr.size());
+    if(state!="playing" && state!="paused" && state!="idle") return false;
+    if(!optText("title",p.title,256) || !optText("artist",p.artist,256) ||
+       !optText("app",p.app,64) || !optText("source",p.source,128)) return false;
+    if(!data["duration_ms"].isUnbound()) {
+        if(!data["duration_ms"].is<uint32_t>()) return false;
+        p.durationMs=data["duration_ms"].as<uint32_t>();
+        if(p.durationMs>604800000) return false;
+    }
+    if(!data["position_ms"].isUnbound()) {
+        if(!data["position_ms"].is<uint32_t>()) return false;
+        const uint32_t pos=data["position_ms"].as<uint32_t>();
+        p.positionMs=p.durationMs?std::min(pos,p.durationMs):0;
+    }
+    if(!data["volume"].isUnbound()) {
+        if(!data["volume"].is<int>() || data["volume"].as<int>() < -1 || data["volume"].as<int>() > 100) return false;
+        p.volume=data["volume"].as<int>();
+    }
+    const auto optBool=[&](const char* key,bool fallback,bool& target) {
+        if(data[key].isUnbound()) { target=fallback;return true; }
+        if(!data[key].is<bool>()) return false;
+        target=data[key].as<bool>();return true;
+    };
+    if(!optBool("muted",false,p.muted) || !optBool("rich",false,p.phoneRich) ||
+       !optBool("can_play",true,p.canPlay) || !optBool("can_pause",true,p.canPause) ||
+       !optBool("can_next",true,p.canNext) || !optBool("can_previous",true,p.canPrevious) ||
+       !optBool("can_volume",true,p.canVolume) || !optBool("can_mute",true,p.canMute)) return false;
+    if(!data["sources"].isUnbound()) {
+        if(!data["sources"].is<JsonArrayConst>()) return false;
+        const auto list=data["sources"].as<JsonArrayConst>();
+        if(list.size()>12) return false;
+        for(auto item:list) {
+            if(!item.is<const char*>()) return false;
+            const auto s=item.as<JsonString>();
+            if(!s.size() || s.size()>128 || std::strlen(s.c_str())!=s.size()) return false;
+            p.sources.emplace_back(s.c_str(),s.size());
+        }
+    }
+    p.playing=state=="playing";
+    p.available=true;
+    p.canSource=!p.sources.empty();
+    p.canPlaylist=false;
     p.observedAt=now;output=std::move(p);return true;
 }
 }

@@ -12,7 +12,7 @@
 namespace ui {
 inline bool confirmationReady(uint32_t now, uint32_t openedAt) { return uint32_t(now-openedAt)>=350; }
 enum class Screen { Home, System, SettingsMenu, SettingsSection, Settings, Diagnostics, HomeAssistant, Notes, NoteSaved, Badge,
-                    Pairing, Companion, ActionConfirm, FormatConfirm, ForgetConfirm, ClockMenu, Clock, Timer, Stopwatch, Spotify, MusicSources, MusicMenu, MusicPlaylists, UsbControl, SecurityKey, Light, LightConfirm, Focus, Slides, Module };
+                    Pairing, Companion, ActionConfirm, FormatConfirm, ForgetConfirm, ClockMenu, Clock, Timer, Stopwatch, Media, MusicSources, MusicMenu, MusicPlaylists, UsbControl, SecurityKey, Light, LightConfirm, Focus, Slides, Module };
 enum class Action { None, Back, Select, Next, Previous, Open, Record, Play, Stop, Slider, Increase, Decrease, Secondary };
 struct Target {
     Action action = Action::None;
@@ -133,6 +133,7 @@ inline int settingsPosition(int setting) {
 constexpr Circle backButton{112,84,32}, previousButton{46,264,31}, nextButton{420,264,31};
 constexpr Circle recordButton{233,250,68}, stopButton{233,382,44};
 constexpr Circle musicPrevious{151,410,28}, musicPlay{233,416,33}, musicNext{315,410,28};
+constexpr Circle musicVolDown{74,205,28}, musicVolUp{392,205,28};
 constexpr Circle playlistPrevious{120,399,26},playlistNext{346,399,26};
 struct StatusLayout { int dateX, wifiX, batteryX, batteryIconX; };
 inline StatusLayout statusLayout(int dateWidth, int batteryWidth) {
@@ -180,7 +181,7 @@ inline Target hit(Screen screen, int x, int y, int selected, bool recording = fa
         if(Rect{113,342,240,60}.contains(x,y)) return {Action::Select};
         break;
     case Screen::MusicMenu:
-        for(int i=0;i<2;++i) if(Rect{85,145+i*92,296,80}.contains(x,y)) return {Action::Open,i};
+        for(int i=0;i<3;++i) if(Rect{85,134+i*77,296,62}.contains(x,y)) return {Action::Open,i};
         break;
     case Screen::MusicPlaylists: {
         const int first=selected>1?selected-1:0;
@@ -192,7 +193,9 @@ inline Target hit(Screen screen, int x, int y, int selected, bool recording = fa
         if(Rect{163,371,140,56}.contains(x,y)) return {Action::Select};
         break;
     }
-    case Screen::Spotify:
+    case Screen::Media:
+        if(musicVolDown.contains(x,y)) return {Action::Decrease,0};
+        if(musicVolUp.contains(x,y)) return {Action::Increase,0};
         if(Rect{139,111,188,188}.contains(x,y)) return {Action::Select};
         if(musicPrevious.contains(x,y)) return {Action::Previous};
         if(musicPlay.contains(x,y)) return {Action::Select};

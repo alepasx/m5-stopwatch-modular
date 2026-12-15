@@ -2,6 +2,7 @@ package dev.m5stopwatch.modular.ui
 
 import android.content.Intent
 import android.media.MediaPlayer
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.m5stopwatch.modular.data.*
 import kotlinx.coroutines.*
@@ -21,11 +23,12 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable fun ToolsScreen(repo: DeviceRepository) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val names=listOf(tr("Clock","Tempo"),tr("Notes","Note"),tr("Home","Casa"),tr("USB","USB"))
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) { names.forEachIndexed { index,name -> FilterChip(tab==index,{tab=index},{Text(name)}) } }
-    when(tab) { 0->ClockScreen(repo);1->NotesScreen(repo);2->HomeScreen(repo);3->UsbScreen(repo) }
+    val names=listOf(tr("Clock","Tempo"),tr("Media","Media"),tr("Notes","Note"),tr("Home","Casa"),tr("USB","USB"))
+    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) { names.forEachIndexed { index,name -> FilterChip(tab==index,{tab=index},{Text(name)}) } }
+    when(tab) { 0->ClockScreen(repo);1->MediaScreen(repo);2->NotesScreen(repo);3->HomeScreen(repo);4->UsbScreen(repo) }
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun ClockScreen(repo: DeviceRepository) {
@@ -109,9 +112,84 @@ import java.util.Locale
         Action(tr("Import model ZIP","Importa ZIP modello"),enabled=!busy) {modelPicker.launch(arrayOf("application/zip","application/octet-stream"))}
     }
 }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun MediaScreen(repo: DeviceRepository) {
+    val config by repo.config.collectAsStateWithLifecycle()
+    val busy by repo.busy.collectAsStateWithLifecycle()
+    val media by repo.mediaState.collectAsStateWithLifecycle()
+    var haMedia by remember { mutableStateOf(JSONObject()) }
+    var richAccess by remember { mutableStateOf(repo.phoneMedia.hasNotificationAccess()) }
+    LifecycleResumeEffect(Unit) {
+        richAccess=repo.phoneMedia.hasNotificationAccess()
+        if(repo.connection.state.value.connected) repo.phoneMedia.startObserving()
+        repo.phoneMedia.refreshState()
+        onPauseOrDispose {}
+    }
+    val currentTarget=config.optString("media_target","auto")
+    Section(tr("Phone Media","Media Telefono"),tr("Controls Spotify, VLC, YouTube, YT Music and any active Android player directly from the M5 over BLE.","Controlla Spotify, VLC, YouTube, YT Music e qualsiasi lettore attivo su Android direttamente dall'M5 via BLE.")) {
+        val app=media.optString("app").ifBlank { tr("Phone","Telefono") }
+        val title=media.optString("title").ifBlank { tr("No active metadata","Nessun titolo attivo") }
+        val artist=media.optString("artist")
+        val vol=media.optInt("volume",-1)
+        Text("$app · ${media.optString("state","idle")}${if(vol>=0) " · Vol $vol%" else ""}",style=MaterialTheme.typography.titleMedium)
+        Text(title,style=MaterialTheme.typography.bodyLarge)
+        if(artist.isNotBlank()) Text(artist,style=MaterialTheme.typography.bodySmall)
+        Text(if(richAccess) tr("Media info access granted: live titles and player switching active.","Accesso info media attivo: titoli live e cambio lettore abilitati.") else tr("Grant Notification Access to show live track titles and switch between Spotify, VLC and YouTube.","Attiva l'accesso alle notifiche per mostrare titoli live e scegliere tra Spotify, VLC e YouTube."),style=MaterialTheme.typography.bodySmall)
+        OutlinedButton({
+            runCatching { repo.context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        },Modifier.fillMaxWidth()) {
+            Text(tr("Enable media info access","Attiva accesso info media"))
+        }
+        val sources=media.optJSONArray("sources")?.strings() ?: emptyList()
+        if(sources.isNotEmpty()) {
+            Text(tr("Active players","Lettori attivi"),style=MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                sources.forEach { source ->
+                    FilterChip(media.optString("source")==source,{ repo.phoneMediaAction("source",source) },{ Text(source) })
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ repo.phoneMediaAction("previous") },Modifier.weight(1f)) { Text(tr("Prev","Prec")) }
+            Button({ repo.phoneMediaAction("toggle") },Modifier.weight(1f)) { Text(tr("Play / Pause","Play / Pausa")) }
+            OutlinedButton({ repo.phoneMediaAction("next") },Modifier.weight(1f)) { Text(tr("Next","Succ")) }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ repo.phoneMediaAction("volume_down") },Modifier.weight(1f)) { Text("Vol −") }
+            OutlinedButton({ repo.phoneMediaAction("mute") },Modifier.weight(1f)) { Text(tr("Mute","Muto")) }
+            OutlinedButton({ repo.phoneMediaAction("volume_up") },Modifier.weight(1f)) { Text("Vol +") }
+        }
+        Action(tr("Sync to M5","Sincronizza su M5")) { richAccess=repo.phoneMedia.hasNotificationAccess(); repo.phoneMediaAction("refresh") }
+        Text(tr("Watch Media Mode","Modalità Media orologio"),style=MaterialTheme.typography.titleMedium)
+        val modes=listOf("auto" to tr("Auto","Auto"),"phone" to tr("Phone","Telefono"),"usb" to "USB PC","ha" to "HA")
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            modes.forEach { (id,label) ->
+                FilterChip(currentTarget==id,{ repo.patch(JSONObject().put("media_target",id)) },{ Text(label) },enabled=LocalAvailable.current && !busy)
+            }
+        }
+        Action(tr("Open Media on M5","Apri Media sull'M5")) { repo.openPage("media") }
+    }
+    Section(tr("PC Media over USB-C","Media PC via USB-C"),tr("When M5 Media is in USB PC or Auto mode and plugged into a computer, its buttons send native HID media keys for desktop Spotify, VLC, YouTube and YT Music.","Quando Media è in USB PC o Auto ed è collegato al computer, i tasti inviano comandi media HID nativi a Spotify, VLC, YouTube e YT Music desktop.")) {
+        Text(tr("Switch to USB mode or plug M5 into your computer with a data cable.","Usa modalità USB oppure collega l'M5 al computer con un cavo dati."))
+    }
+    Section(tr("Home Assistant Media","Media Home Assistant"),tr("Optional fallback for Home Assistant media_player integrations over MQTT or Phone bridge.","Controllo facoltativo per entità media_player in Home Assistant tramite MQTT o ponte telefono.")) {
+        Text(haMedia.optString("title",tr("No HA playback information","Nessuna informazione da Home Assistant")),style=MaterialTheme.typography.titleMedium)
+        Text(haMedia.optString("artist"))
+        Action(tr("Refresh HA player","Aggiorna lettore HA")) { repo.perform("Refreshing HA media") { repo.connection.request("music.command",JSONObject().put("command","refresh"));delay(800);haMedia=repo.connection.request("music.get") } }
+        for(command in listOf("previous","play","pause","next","volume_down","mute","volume_up")) Action(command.replace('_',' ').replaceFirstChar { it.uppercase() }) {
+            repo.perform("Sending HA media command") { repo.connection.request("music.command",JSONObject().put("command",command));delay(500);haMedia=repo.connection.request("music.get") }
+        }
+        haMedia.optJSONArray("sources")?.strings()?.forEach { source -> Action(source) { repo.perform("Changing output") { repo.connection.request("music.command",JSONObject().put("command","source").put("source",source)) } } }
+        fun playlists(offset: Int) { repo.perform("Loading playlists") { repo.connection.request("music.command",JSONObject().put("command","playlists").put("offset",offset));delay(800);haMedia=repo.connection.request("music.get") } }
+        Action(tr("Load playlists","Carica playlist")) { playlists(0) }
+        haMedia.optJSONArray("playlists")?.objects()?.forEach { playlist -> Action(playlist.optString("name")) { repo.perform("Playing playlist") { repo.connection.request("music.command",JSONObject().put("command","playlist").put("playlist",playlist.getString("uri"))) } } }
+        val offset=haMedia.optInt("playlist_offset");val total=haMedia.optInt("playlist_total")
+        if(offset>0) Action(tr("Previous playlists","Playlist precedenti")) { playlists((offset-8).coerceAtLeast(0)) }
+        if(offset+8<total) Action(tr("Next playlists","Playlist successive")) { playlists(offset+8) }
+    }
+}
 @Composable private fun HomeScreen(repo: DeviceRepository) {
     val config by repo.config.collectAsStateWithLifecycle();val status by repo.status.collectAsStateWithLifecycle();val bridge by repo.relayMessage.collectAsStateWithLifecycle()
-    var music by remember {mutableStateOf(JSONObject())}
     Section(tr("Home Assistant","Home Assistant")) {
         Text("MQTT: ${status.optBoolean("mqtt_connected")} · ${status.optString("connection_route","offline")}")
         Text("Phone bridge: $bridge")
@@ -128,20 +206,6 @@ import java.util.Locale
             Action(tr("Open on M5","Apri sull'M5")) {repo.openPage("home")}
             Action(tr("Activate once","Attiva una volta")) {repo.perform("Sending home command") {repo.connection.request("home.favorite",JSONObject().put("index",index))}}
         }
-    }
-    Section("Spotify",tr("Uses your Home Assistant Spotify integration. Audio plays on the active Spotify device.","Usa l'integrazione Spotify di Home Assistant. L'audio viene riprodotto dal lettore Spotify attivo.")) {
-        Text(music.optString("title",tr("No playback information","Nessuna informazione di riproduzione")),style=MaterialTheme.typography.titleMedium)
-        Text(music.optString("artist"))
-        Action(tr("Refresh player","Aggiorna lettore")) {repo.perform("Refreshing Spotify") {repo.connection.request("music.command",JSONObject().put("command","refresh"));delay(800);music=repo.connection.request("music.get")}}
-        for(command in listOf("previous","play","pause","next")) Action(command.replaceFirstChar {it.uppercase()}) {repo.perform("Sending Spotify command") {repo.connection.request("music.command",JSONObject().put("command",command));delay(500);music=repo.connection.request("music.get")}}
-        music.optJSONArray("sources")?.strings()?.forEach { source -> Action(source) {repo.perform("Changing output") {repo.connection.request("music.command",JSONObject().put("command","source").put("source",source))}} }
-        fun playlists(offset: Int) {repo.perform("Loading playlists") {repo.connection.request("music.command",JSONObject().put("command","playlists").put("offset",offset));delay(800);music=repo.connection.request("music.get")}}
-        Action(tr("Load playlists","Carica playlist")) {playlists(0)}
-        music.optJSONArray("playlists")?.objects()?.forEach {playlist -> Action(playlist.optString("name")) {repo.perform("Playing playlist") {repo.connection.request("music.command",JSONObject().put("command","playlist").put("playlist",playlist.getString("uri")))}}}
-        val offset=music.optInt("playlist_offset");val total=music.optInt("playlist_total")
-        if(offset>0) Action(tr("Previous playlists","Playlist precedenti")) {playlists((offset-8).coerceAtLeast(0))}
-        if(offset+8<total) Action(tr("Next playlists","Playlist successive")) {playlists(offset+8)}
-        Action(tr("Open Spotify on M5","Apri Spotify sull'M5")) {repo.openPage("spotify")}
     }
 }
 @Composable private fun UsbScreen(repo: DeviceRepository) {
@@ -160,6 +224,8 @@ import java.util.Locale
         Editor(tr("Type on computer","Scrivi sul computer"),text,{text=it.take(96)});Toggle(tr("Italian keyboard layout","Layout tastiera italiano"),italian,{italian=it})
         Action(tr("Send text","Invia testo")) {repo.usbAction(JSONObject().put("kind","text").put("layout",if(italian) "it" else "us").put("text",text))}
         for(key in listOf("left","right","enter","escape","backspace")) Action(key) {repo.usbAction(JSONObject().put("kind","key").put("key",key))}
+        Text(tr("PC media keys","Tasti media PC"),style=MaterialTheme.typography.titleMedium)
+        for(media in listOf("previous","play_pause","next","volume_down","mute","volume_up")) Action(media.replace('_',' ')) {repo.usbAction(JSONObject().put("kind","media").put("media",media))}
         Action(tr("Open standalone Slide mode","Apri modalità Slide autonoma")) {repo.openPage("slides")}
     }
 }

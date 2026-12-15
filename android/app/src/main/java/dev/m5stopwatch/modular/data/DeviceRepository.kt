@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Base64
 import dev.m5stopwatch.modular.badge.BadgeComposer
+import dev.m5stopwatch.modular.media.PhoneMediaController
 import dev.m5stopwatch.modular.transport.BleConnection
 import dev.m5stopwatch.modular.relay.HomeRelay
 import kotlinx.coroutines.*
@@ -17,7 +18,9 @@ import java.security.MessageDigest
 class DeviceRepository(val context: Context) {
     val connection = BleConnection(context)
     val privateStore = SecureStore(context)
+    val phoneMedia = PhoneMediaController(context)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private var lastMediaSignature = ""
     val status=MutableStateFlow(JSONObject())
     val config=MutableStateFlow(JSONObject())
     val modules=MutableStateFlow(JSONObject())
@@ -25,18 +28,40 @@ class DeviceRepository(val context: Context) {
     val clocks=MutableStateFlow(JSONObject())
     val alarms=MutableStateFlow(JSONArray())
     val notes=MutableStateFlow(JSONArray())
+    val mediaState: StateFlow<JSONObject> get() = phoneMedia.state
     val message=MutableStateFlow("")
     val busy=MutableStateFlow(false)
     val progress=MutableStateFlow(0f)
     val relayMessage=MutableStateFlow("Disabled")
     val localNotes get() = File(context.filesDir,"notes").apply { mkdirs() }
     init {
-        scope.launch { connection.state.map { it.connected }.distinctUntilChanged().collect { connected -> if(connected) perform("Synchronizing") { refresh();configureRelay() } } }
+        scope.launch { connection.state.map { it.connected }.distinctUntilChanged().collect { connected ->
+            if(connected) {
+                phoneMedia.startObserving()
+                perform("Synchronizing") { refresh();configureRelay();pushMediaState() }
+            } else {
+                phoneMedia.stopObserving()
+                lastMediaSignature=""
+            }
+        } }
         scope.launch { connection.events.collect { event ->
             when(event.optString("event")) {
                 "notes.changed" -> scope.launch { runCatching { notes.value=connection.request("notes.list").optJSONArray("notes") ?: JSONArray() } }
                 "relay.request" -> scope.launch { handleRelay(event.optJSONObject("data") ?: event) }
+                "media.command" -> scope.launch {
+                    val data=event.optJSONObject("data") ?: JSONObject()
+                    phoneMedia.execute(data.optString("command"),data.optString("source"))
+                    delay(180)
+                    pushMediaState(force=true)
+                }
             }
+        } }
+        scope.launch { phoneMedia.state.drop(1).collectLatest { snapshot ->
+            if(!connection.state.value.connected || busy.value) return@collectLatest
+            val sig=mediaSignature(snapshot)
+            if(sig==lastMediaSignature) return@collectLatest
+            delay(200)
+            if(connection.state.value.connected && !busy.value) pushMediaState()
         } }
     }
     fun perform(label: String, block: suspend () -> Unit) {
@@ -139,6 +164,22 @@ class DeviceRepository(val context: Context) {
         connection.request("usb.input",data.put("session",session))
     }
     fun usbAction(data: JSONObject)=perform("Sending USB input") { usb(data) }
+    private fun mediaSignature(s: JSONObject): String =
+        "${s.optString("state")}|${s.optString("title")}|${s.optString("artist")}|${s.optString("app")}|${s.optString("source")}|${s.optJSONArray("sources")}|${s.optInt("volume")}|${s.optBoolean("muted")}|${s.optBoolean("rich")}"
+    private suspend fun pushMediaState(force: Boolean=false) {
+        if(!connection.state.value.connected) return
+        val snapshot=phoneMedia.refreshState()
+        val sig=mediaSignature(snapshot)
+        if(!force && sig==lastMediaSignature) return
+        runCatching { connection.request("media.state",snapshot);lastMediaSignature=sig }
+    }
+    fun phoneMediaAction(command: String,source: String="") {
+        scope.launch {
+            phoneMedia.execute(command,source)
+            delay(150)
+            pushMediaState(force=true)
+        }
+    }
     fun saveRelay(url: String,token: String,enabled: Boolean)=perform("Saving phone bridge") {
         HomeRelay.validateAccount(url,token)
         privateStore.put("relay",JSONObject().put("url",url).put("token",token).put("enabled",enabled).toString());configureRelay()

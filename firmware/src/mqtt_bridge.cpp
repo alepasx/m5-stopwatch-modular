@@ -212,6 +212,7 @@ void MqttBridge::button(const char* key, const char* event) {
 bool MqttBridge::requestMusic(music::Command command,const String& value,uint32_t offset) {
     if(!available() || musicPending_) return false;
     if(command!=music::Command::Refresh && command!=music::Command::Playlists && (time(nullptr)<1704067200 || !playback_.allows(command,millis()))) return false;
+    if(command==music::Command::Toggle) command=playback_.playing?music::Command::Pause:music::Command::Play;
     if(command==music::Command::Source && std::find(playback_.sources.begin(),playback_.sources.end(),value.c_str())==playback_.sources.end()) return false;
     if(command==music::Command::Playlist) {
         bool listed=false;
@@ -238,7 +239,7 @@ bool MqttBridge::pollMusic() {
     } else if(musicPending_ && uint32_t(millis()-musicAt_)>(musicViaRelay_?phone::timeoutMs:8000)) {
         musicPending_=false;
         if(musicCommand_!=music::Command::Playlists) playback_.available=false;
-        musicMessage_=i18n::text("Spotify non risponde · verifica HA");musicDirty_=true;
+        musicMessage_=i18n::text("Lettore HA non risponde");musicDirty_=true;
     }
     const bool dirty=musicDirty_;musicDirty_=false;return dirty;
 }
@@ -319,7 +320,7 @@ void MqttBridge::update(bool screenOff) {
                 music::parse(reply["playback"].as<JsonObjectConst>(),playback_,millis()))) continue;
             if(!reply["success"].as<bool>()) {
                 if(!catalog) playback_.available=false;
-                musicMessage_=message->relay && reply["error"].is<const char*>()?reply["error"].as<String>().substring(0,160):catalog?i18n::text("Playlist non disponibili"):i18n::text("Spotify non disponibile in HA");
+                musicMessage_=message->relay && reply["error"].is<const char*>()?reply["error"].as<String>().substring(0,160):catalog?i18n::text("Playlist non disponibili"):i18n::text("Lettore non disponibile in HA");
             }
             else musicMessage_="";
             musicPending_=false;musicDirty_=true;continue;

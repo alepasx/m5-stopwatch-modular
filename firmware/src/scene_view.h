@@ -20,8 +20,8 @@ struct HomeLive {
     uint64_t focusRemainingMs = 0;
     int armedAlarms = 0;
     size_t noteCount = 0;
-    bool spotifyPlaying = false;
-    String spotifyTitle;
+    bool mediaPlaying = false;
+    String mediaTitle;
     ui::StatusStyle statusStyle = ui::StatusStyle::Minimal;
 };
 

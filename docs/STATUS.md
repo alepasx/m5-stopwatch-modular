@@ -5,13 +5,13 @@ Version: `0.1.0-beta.1`. Scope: C152 firmware, Android 9+ companion, configurabl
 ## Implemented
 
 - Separate repository with private `.env` excluded before configuration was created.
-- Pure-M5GFX AMOLED + Neon Soft Home launcher with a unified ordered app list, bespoke vector icons and per-module accent colors across all 17 modules, 4 OTG-switchable layouts (`grid`, `carousel`, `list`, `radial`), 3 OTG-switchable status bar styles (`minimal`, `pill`, `arc`), 2 physical Home button modes (`next_open`, `prev_next`), and a 4-page Quick Settings panel.
-- Optional IMU, spectrum, FluidBox and wheel pages; full, minimal and opt-in LAB build environments.
+- Pure-M5GFX AMOLED + Neon Soft Home launcher with a unified ordered app list, bespoke vector icons and per-module accent colors across all 16 modules, 4 OTG-switchable layouts (`grid`, `carousel`, `list`, `radial`), 3 OTG-switchable status bar styles (`minimal`, `pill`, `arc`), 2 physical Home button modes (`next_open`, `prev_next`), and a 4-page Quick Settings panel.
+- Optional IMU, spectrum and wheel pages; full, minimal and opt-in LAB build environments.
 - Shared timer/stopwatch/Focus and up to 16 persisted weekly alarms; 100 stopwatch laps and Android CSV export.
 - Android BLE client with authenticated bonding, queued GATT writes, UTF-8 reassembly, reconnection and foreground connection service.
 - Android page layout/startup editor, OTG Home layout/status bar/button-mode controls, portfolio card/image/QR editor, GIF upload and two local profile presets.
 - BLE and certificate-pinned local HTTPS transfers; recording archive/playback/share and optional offline Vosk transcription.
-- Home Assistant/MQTT configuration, phone WebSocket bridge, Spotify controls and USB Bridge/Slide routes.
+- Home Assistant/MQTT configuration, phone WebSocket bridge, generic media manager (Android phone BLE sessions for Spotify/VLC/YouTube/YT Music, USB-C HID consumer keys, and Home Assistant media players) and USB Bridge/Slide routes.
 - English/Italian README, contribution/privacy/module guides and build/test CI configuration.
 
 ## Validation — 15 December 2026
@@ -28,7 +28,7 @@ Version: `0.1.0-beta.1`. Scope: C152 firmware, Android 9+ companion, configurabl
 
 ## Remaining physical/integration checks
 
-A connected C152 and a real Android phone are required to finish end-to-end verification across all radio, audio, touch, RTC, storage, USB HID, large BLE/Wi-Fi transfers, background reconnect, and on-device Vosk transcription flows. Home Assistant/Spotify require a configured real installation.
+A connected C152 and a real Android phone are required to finish end-to-end verification across all radio, audio, touch, RTC, storage, USB HID, large BLE/Wi-Fi transfers, background reconnect, phone media session control, and on-device Vosk transcription flows. Home Assistant integrations require a configured real installation.
 
 Compatibility tests on simulated Android APIs do not replace physical radio, power or native audio tests. Known implementation boundaries: imported StopWatch views retain compatibility handlers; native extension pages use the registry. The firmware does not protect secrets against flash extraction. Native Vosk/model support must be checked on the actual Android CPU/page-size configuration.
 

@@ -11,9 +11,10 @@ Report take(Queue& q,uint32_t now=10) {
     Report report;assert(q.next(report,now));q.sent(now);return report;
 }
 void release(Queue& q,uint32_t now=10) {
-    auto keyboard=take(q,now),mouse=take(q,now);
+    auto keyboard=take(q,now),mouse=take(q,now),media=take(q,now);
     assert((keyboard.id==1 && keyboard.bytes==std::array<uint8_t,8>{}));
     assert((mouse.id==2 && mouse.bytes==std::array<uint8_t,8>{}));
+    assert((media.id==3 && media.size==2 && media.bytes==std::array<uint8_t,8>{}));
 }
 int main() {
     for(uint32_t c=32;c<=126;++c) assert(ascii(c,false).key);
@@ -73,6 +74,20 @@ int main() {
         input=command(q,R"({"kind":"key"})");input["key"]=name;
         assert(!q.accept(input.as<JsonObjectConst>(),10));assert(take(q).bytes[2]==key(name).key);take(q);
     }
+    assert(mediaUsage("play_pause")==consumer::playPause && mediaUsage("toggle")==consumer::playPause);
+    assert(mediaUsage("next")==consumer::nextTrack && mediaUsage("previous")==consumer::prevTrack);
+    assert(mediaUsage("volume_up")==consumer::volumeUp && mediaUsage("volume_down")==consumer::volumeDown);
+    assert(mediaUsage("mute")==consumer::mute && mediaUsage("unknown")==0);
+    assert(q.media(consumer::playPause,10));
+    report=take(q);assert(report.id==3 && report.size==2 && report.bytes[0]==0xcd && report.bytes[1]==0x00);
+    report=take(q);assert(report.id==3 && report.size==2 && report.bytes[0]==0 && report.bytes[1]==0);
+    assert(!q.media(0,10));
+    input=command(q,R"({"kind":"media","media":"volume_up"})");
+    assert(!q.accept(input.as<JsonObjectConst>(),10));
+    report=take(q);assert(report.id==3 && report.bytes[0]==0xe9 && report.bytes[1]==0x00);
+    report=take(q);assert(report.id==3 && report.bytes[0]==0 && report.bytes[1]==0);
+    input=command(q,R"({"kind":"media","media":"bogus"})");
+    assert(q.accept(input.as<JsonObjectConst>(),10));assert(!q.count());
     input=command(q,R"({"kind":"text","layout":"us"})");input["text"]=std::string(96,'x');
     assert(!q.accept(input.as<JsonObjectConst>(),10));assert(q.count()==192);
     assert(q.accept(input.as<JsonObjectConst>(),10));assert(q.count()==192);

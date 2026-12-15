@@ -12,7 +12,6 @@ Original project code is licensed under [MIT](../LICENSE). The project license d
 | PIOArduino / Arduino ESP32 / ESP-IDF | `platformio.ini` | Respective bundled notices; build caches are not vendored |
 | Inter | `assets/fonts/InterVariable.ttf` | [SIL OFL](../assets/fonts/OFL.txt), including generated subsets |
 | Kenney Interface Sounds | 1.0, Microclick selection | [CC0 notice](../assets/sounds/kenney-interface-1.0/License.txt), [source manifest](../assets/sounds/README.md) |
-| Spotify icon | `assets/spotify/` | Spotify trademark/asset; [source and usage guidelines](../assets/spotify/README.md) |
 | CanoKey core 3.0.3 and crypto | `lib/CanokeyFido/vendor/` | Apache-2.0; preserved [license](../lib/CanokeyFido/vendor/LICENSE) and [port provenance](../lib/CanokeyFido/README.md) |
 | littlefs / TinyCBOR | Subsets in the same vendor tree | Included component licenses and source notices |
 | Apple frameworks / SF Symbols | Installed SDK | Platform APIs; their SDKs are not copied into this repository |

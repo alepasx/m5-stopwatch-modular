@@ -10,6 +10,7 @@
 #include "launcher_style.h"
 #include "clock_model.h"
 #include "home_layout.h"
+#include "music_model.h"
 
 struct Favorite {
     String label;
@@ -35,6 +36,7 @@ struct Settings {
     uint8_t clockFace=0;
     bool clockKeepAwake=false;
     uint32_t timerSeconds=300;
+    uint8_t mediaTarget=0;
     uint8_t vibration = 120;
     uint16_t screenTimeout = 45;
     String ssid, wifiPassword;

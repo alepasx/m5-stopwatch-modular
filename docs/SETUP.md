@@ -10,7 +10,7 @@ python3 -m venv .venv
 .venv/bin/pio run -d firmware -e stopwatch
 ```
 
-The `stopwatch-minimal` environment excludes IMU, spectrum, FluidBox and wheel pages. `stopwatch-lab` explicitly enables the inherited experimental FIDO implementation; it is not suitable for protecting important accounts.
+The `stopwatch-minimal` environment excludes IMU, spectrum and wheel pages. `stopwatch-lab` explicitly enables the inherited experimental FIDO implementation; it is not suitable for protecting important accounts.
 
 ## Keep configuration private
 
@@ -74,9 +74,13 @@ Open Badge in the app. Edit name, two lines, portfolio URL and QR timeout; choos
 
 On the M5 press B or tap to show the QR. Press again or wait for timeout to return. GIF mode displays an animation in place of the card. Publishing a new card returns to portfolio mode. The watch retains the rendered card; the original editable photo stays on your phone. After reinstalling the app, choose the source image again if you want to recompose the card.
 
-## Home Assistant and Spotify
+## Media Manager & Home Assistant
 
-Use the matched blueprints in `firmware/home_assistant/blueprints/`; setup details are in `firmware/home_assistant/README.md`. Configure a broker and your Home Assistant installation in app Settings. Use TLS outside a trusted LAN. MQTT blueprints support automatic favorites and Spotify; manually configured REST favorites remain available.
+The **Media** page controls Spotify, VLC, YouTube, YT Music and other players across three modes (**Auto**, **Phone**, **USB PC**, and **HA**):
+
+- **Phone (Android BLE):** works out of the box for play/pause/next/previous/volume; optionally grant Notification Access in the Android companion (**Tools → Media**) for live titles, player names and active session switching.
+- **USB PC (HID Consumer Control):** plug the M5 into a computer with a data cable to send native OS media/volume keys directly to desktop Spotify, VLC, YouTube or YT Music.
+- **Home Assistant (optional):** use the generic `stopwatch_media.yaml` or Spotify `stopwatch_spotify.yaml` blueprints in `firmware/home_assistant/blueprints/`; setup details are in `firmware/home_assistant/README.md`. Configure a broker and your Home Assistant installation in app Settings. Use TLS outside a trusted LAN.
 
 For the Android remote bridge, enter an HTTPS Home Assistant URL and a token with the permissions required by the blueprint/WebSocket workflow. The bridge subscribes to correlated MQTT results before publishing, verifies subscription readiness and publishes state-changing commands once. An uncertain result requires checking the entity state before manually retrying. Credentials are encrypted with an Android Keystore key.
 

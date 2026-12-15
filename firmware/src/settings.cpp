@@ -44,6 +44,7 @@ void Settings::toJson(JsonObject out, bool includeSecrets) const {
     out["clock_face"]=clockwork::faceIds[clockFace];
     out["clock_keep_awake"]=clockKeepAwake;
     out["timer_seconds"]=timerSeconds;
+    out["media_target"]=music::targetIds[mediaTarget];
     auto badge=out["badge"].to<JsonObject>();
     badge["auto_rotate"]=badgeAutoRotate; badge["animate"]=badgeAnimate; badge["keep_awake"]=badgeKeepAwake;
     out["vibration"] = vibration;
@@ -180,6 +181,13 @@ bool Settings::update(JsonObjectConst input, String& error) {
         if(!number("timer_seconds",1,clockwork::maxTimerSeconds,seconds)) return false;
         next.timerSeconds=seconds;
     }
+    if(!input["media_target"].isUnbound() && !input["media_target"].isNull()) {
+        String target;
+        if(!stringField(input,"media_target",target,16,error)) return false;
+        const int index=music::targetIndex(target.c_str());
+        if(index<0) { error=i18n::text("Modalita media non valida"); return false; }
+        next.mediaTarget=uint8_t(index);
+    }
     if(!input["badge"].isNull()) {
         const auto badge=input["badge"];
         if(!badge["auto_rotate"].is<bool>() || !badge["animate"].is<bool>() || !badge["keep_awake"].is<bool>()) {
@@ -302,12 +310,17 @@ bool Settings::load() {
     // A module omitted from a newer build must not invalidate unrelated settings.
     if(document["home_apps"].is<JsonArray>()) {
         JsonDocument filtered;auto apps=filtered.to<JsonArray>();bool system=false;
+        std::array<bool,launcher::appCount> seen{};
         for(auto item:document["home_apps"].as<JsonArrayConst>()) {
-            const int index=launcher::index(item | "");if(index<0) continue;
+            const char* raw=item | "";
+            const int index=launcher::index(strcmp(raw,"spotify")==0?"media":raw);
+            if(index<0 || seen[size_t(index)]) continue;
+            seen[size_t(index)]=true;
             apps.add(launcher::ids[index]);system|=index==launcher::systemIndex;
         }
         if(!system) apps.add("system");document["home_apps"]=apps;
-        const String startup=document["startup_page"] | "launcher";
+        String startup=document["startup_page"] | "launcher";
+        if(startup=="spotify") { startup="media"; document["startup_page"]=startup; }
         bool available=startup=="launcher";for(auto id:apps) available|=startup==id.as<String>();
         if(!available) document["startup_page"]="launcher";
     }

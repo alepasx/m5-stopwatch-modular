@@ -27,6 +27,7 @@ struct {
     } Speaker;
     struct {
         int motor=0,led=0,pulses=0;
+        struct { bool led=false; bool setLedEnLevel(bool on) { led=on; return true; } } M5pm1;
         void setVibration(int value) { motor=value;if(value) ++pulses; }
         void setLed(int value) { led=value; }
     } Power;
@@ -113,11 +114,11 @@ int main() {
     assert(output["do_not_disturb"].is<bool>() && output["do_not_disturb"].as<bool>());
     settings.doNotDisturb=false;
     // Activation cuts an existing note/tone and motor/LED, without changing levels.
-    notes.playingFlag=true;M5.Speaker.active=true;M5.Power.motor=120;M5.Power.led=255;
+    notes.playingFlag=true;M5.Speaker.active=true;M5.Power.motor=120;M5.Power.led=255;M5.Power.M5pm1.led=true;
     vibrationUntil=now+500;ledOn=true;
     toggleQuiet();
     assert(settings.doNotDisturb && quietSavePending);
-    assert(!M5.Speaker.active && M5.Speaker.volume==0 && !M5.Power.motor && !M5.Power.led && !vibrationUntil && !ledOn);
+    assert(!M5.Speaker.active && M5.Speaker.volume==0 && !M5.Power.motor && !M5.Power.led && !M5.Power.M5pm1.led && !vibrationUntil && !ledOn);
     assert(settings.volume==200 && settings.noteVolume==70 && settings.vibration==120);
     notes.update();
     for(const auto cue:{sfx::Cue::Select,sfx::Cue::Complete,sfx::Cue::Error}) sound(cue,true);
@@ -145,7 +146,7 @@ int main() {
     notes.playingFlag=false;M5.Speaker.active=false;
     assert(remoteOutput("beep") && M5.Speaker.tones==1);
     assert(remoteOutput("vibrate") && M5.Power.pulses==1);
-    assert(remoteOutput("led") && M5.Power.led==255);
+    assert(remoteOutput("led") && M5.Power.led==255 && M5.Power.M5pm1.led);
 
     // Opening over a recording/card cannot stop it, toggle on release, or hit the app below.
     notes.busyFlag=true;noticeTouch=true;
