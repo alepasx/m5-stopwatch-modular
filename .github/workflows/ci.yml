@@ -33,7 +33,6 @@ jobs:
           name: qr-fixture
           path: android/app/build/firmware-qr.pgm
   android:
-    needs: firmware
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -41,12 +40,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: actions/download-artifact@v4
-        with:
-          name: qr-fixture
-          path: android/app/build
       - uses: gradle/actions/setup-gradle@v4
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
+      - run: python3 tools/generate_qr_fixture.py --download
       - run: ./gradlew testDebugUnitTest lintDebug assembleDebug
         working-directory: android
       - run: python3 tools/check_badge_interop.py
