@@ -17,7 +17,7 @@ Version: `0.1.0-alpha.1`. Scope: C152 firmware, Android 9+ companion, configurab
 ## Validation — 15 December 2026
 
 - Complete 16 MiB original flash backup read and SHA-256 checked outside Git. No new firmware flashed.
-- Full firmware build passes: application about 2.85 MB of the 4 MiB slot, static RAM about 29% of the reported 320 KiB budget. Minimal and explicit LAB builds are checked separately.
+- Full firmware build passes: application about 2.85 MB of the 4 MiB slot, static RAM about 29% of the reported 320 KiB budget. Minimal and explicit LAB builds also pass on the same source revision.
 - 13 portable C++ regression executables pass with address/undefined-behavior sanitizers, including weekly alarms and badge publication failure/reset boundaries.
 - Firmware QR layout/encoding test passes: URL up to 192 bytes, integer pixels, ECC M, at least four white modules of quiet zone. Android ZXing successfully decodes the actual firmware-generated fixture.
 - Android-generated RGB565/zlib badge successfully parsed by the actual firmware SWB1 parser on the host.
@@ -30,7 +30,7 @@ Version: `0.1.0-alpha.1`. Scope: C152 firmware, Android 9+ companion, configurab
 
 The USB device became unavailable after the backup; no new firmware has been flashed in this session. A connected C152 is required to verify boot, graphics/byte order, touch, RTC, audio, storage, USB HID and radio concurrency. A real Android phone is required for pairing, large transfers, reconnect/background behavior and native transcription. Home Assistant/Spotify require a configured real installation.
 
-Compatibility tests on simulated Android APIs do not replace physical radio, power or native audio tests. CI configuration does not mean a remote workflow has run. The GitHub repository remains local until account authentication is available; no public visibility change is implicit.
+Compatibility tests on simulated Android APIs do not replace physical radio, power or native audio tests. CI configuration does not mean a remote workflow has run. The repository is prepared for an initially private GitHub push; no public visibility change is implicit.
 
 Known implementation boundaries: imported StopWatch views retain compatibility handlers; native extension pages use the registry. The firmware does not protect secrets against flash extraction. Native Vosk/model support must be checked on the actual Android CPU/page-size configuration.
 

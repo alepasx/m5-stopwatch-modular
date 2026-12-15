@@ -1,6 +1,6 @@
 # Private configuration
 
-- `.env` and `.env.*` are ignored, with only `.env.example` explicitly allowed. Templates contain synthetic values.
+- `.env` and `.env.*` are ignored, with only `.env.example` explicitly allowed. Templates contain synthetic values. Optional local GitHub credentials stay in mode-0600 `.env`; `tools/publish.py` passes the token in the process environment and never embeds it in a remote URL or Git config.
 - Private photos, recordings, exports, backups, logs, signing keys and SDK machine paths stay outside Git. Set paths in `.env`; do not encode binary files into it.
 - Android stores personal content in its private directory. Home Assistant credentials and local badge presets are encrypted with AES-GCM using a key generated in Android Keystore. Android cloud backup is disabled.
 - Public APKs/firmware, screenshots, CI fixtures and documentation contain no personal configuration. CI uses synthetic examples. Development `.env` is not embedded in builds.
