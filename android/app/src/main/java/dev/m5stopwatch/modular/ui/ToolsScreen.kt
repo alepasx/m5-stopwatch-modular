@@ -27,6 +27,7 @@ import java.util.Locale
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) { names.forEachIndexed { index,name -> FilterChip(tab==index,{tab=index},{Text(name)}) } }
     when(tab) { 0->ClockScreen(repo);1->NotesScreen(repo);2->HomeScreen(repo);3->UsbScreen(repo) }
 }
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun ClockScreen(repo: DeviceRepository) {
     val clock by repo.clocks.collectAsStateWithLifecycle();val alarms by repo.alarms.collectAsStateWithLifecycle()
     var seconds by rememberSaveable { mutableStateOf("300") }
@@ -61,7 +62,7 @@ import java.util.Locale
     Section(tr("Alarms","Sveglie"),tr("Weekdays use Monday as the first day. Alarms work while the screen is off; the M5 must remain powered on.","Il primo giorno è lunedì. Le sveglie funzionano a schermo spento; l'M5 deve restare acceso.")) {
         alarmList.forEachIndexed { index,alarm ->
             Toggle(String.format(Locale.ROOT,"%02d:%02d",alarm.optInt("hour"),alarm.optInt("minute")),alarm.optBoolean("enabled"),{ enabled -> alarmList=alarmList.mapIndexed { i,item -> if(i==index) JSONObject(item.toString()).put("enabled",enabled) else item } })
-            Row(horizontalArrangement=Arrangement.SpaceEvenly) { listOf("M","T","W","T","F","S","S").forEachIndexed { day,label ->
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) { (if(Locale.getDefault().language=="it") listOf("L","M","M","G","V","S","D") else listOf("M","T","W","T","F","S","S")).forEachIndexed { day,label ->
                 val active=alarm.optInt("days") and (1 shl day)!=0
                 FilterChip(active,{ val days=alarm.optInt("days") xor (1 shl day);if(days!=0) alarmList=alarmList.mapIndexed { i,item -> if(i==index) JSONObject(item.toString()).put("days",days) else item } },{Text(label)})
             } }
