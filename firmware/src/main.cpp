@@ -1,3 +1,4 @@
+#include "clock_profile.h"
 #include "power_menu.h"
 #include "i18n.h"
 #include "core/page.h"
@@ -154,7 +155,9 @@ bool usbLocalActive() {
     return screen==Screen::Slides || ((screen==Screen::Media || screen==Screen::MusicMenu) && activeMediaTarget()==music::Target::Usb);
 }
 
+ClockProfile cpuProfile;
 void updateCpu(uint32_t now,bool working,bool drawing=false) {
+    cpuProfile.sample(now,getCpuFrequencyMhz());
     if(working) lastCpuWork=now;
     // Both CPU frequencies retain the 80 MHz peripheral clock; radios stay connected.
     const uint32_t mhz=working || drawing || uint32_t(now-lastCpuWork)<2000?240:80;
@@ -170,11 +173,21 @@ bool cpuWorkPending() {
     const bool idleBadge=screen==Screen::Badge && badgeApp.available() &&
         (!badgeApp.animated() || !settings.badgeAnimate) &&
         (!settings.badgeAutoRotate || uint32_t(millis()-badgeApp.lastMotion())>=2000);
-    const bool passiveDisplay=!quickPanelOpen && (screen==Screen::Clock || screen==Screen::Focus || screen==Screen::Slides || idleBadge);
+    const bool passiveDisplay=!quickPanelOpen && (screen==Screen::Home || screen==Screen::Clock || screen==Screen::Focus || screen==Screen::Slides || idleBadge);
     return (!screenOff && !passiveDisplay) || M5.BtnA.isPressed() || M5.BtnB.isPressed() || M5.Touch.getCount()>0 ||
         notes.busy() || notes.playing() || M5.Speaker.isPlaying() ||
         home.busy() || homeCommand.pending() || portal.active() || badgeApp.uploading() ||
         companion.hasWork() || mqtt.hasWork() || musicArtwork.busy() || usbControl.busy() || security_key::busy();
+}
+
+bool microphonePreviewNeeded() {
+    if(screenOff || quickPanelOpen) return false;
+    if(screen==Screen::Notes || (screen==Screen::Diagnostics && diagnostic==5)) return true;
+    if(screen==Screen::Module) {
+        auto* page=modular::Registry::instance().active();
+        return page && strcmp(page->id(),"fft")==0;
+    }
+    return false;
 }
 
 void sound(sfx::Cue cue, bool preview=false) {
@@ -314,6 +327,11 @@ bool remoteOutput(const String& action) {
 }
 
 void extraStatus(JsonObject out) {
+    auto profile=out["power_profile"].to<JsonObject>();
+    profile["idle_80mhz_ms"]=cpuProfile.idle80Ms;
+    profile["boost_240mhz_ms"]=cpuProfile.boost240Ms;
+    profile["other_clock_ms"]=cpuProfile.otherMs;
+    profile["screen_off"]=screenOff;
     out["mqtt_connected"] = mqtt.connected();
     out["mqtt_device_id"] = mqtt.deviceId();
     out["connection_route"]=mqtt.connected()?"wifi":mqtt.available()?"phone":"offline";
@@ -1865,7 +1883,6 @@ void setup() {
     if (!settingsOk) toast(i18n::text("Configurazione illeggibile: valori predefiniti"));
     else if (!notes.ready()) toast(i18n::text("Archivio da inizializzare in Diagnostica"));
     else if(!sfx::ready() && settings.soundPack) toast(i18n::text("Pacchetti audio da installare via USB"));
-    notes.warmMicrophone();
     boot.ready.store(true,std::memory_order_release);
     if(bootIndicatorStarted) while(!boot.stopped.load(std::memory_order_acquire)) delay(1);
     lastInteraction = millis();
@@ -1932,8 +1949,7 @@ void loop() {
             controls.suppressTapUntilReleased();
             if(touch.wasPressed()) touchInput.suppressUntilReleased();
             lastBatteryRead=now-30000;
-            if(screen!=Screen::Badge && screen!=Screen::Clock && screen!=Screen::Media && screen!=Screen::MusicSources && screen!=Screen::MusicMenu && screen!=Screen::MusicPlaylists)
-                notes.warmMicrophone();
+            if(microphonePreviewNeeded()) notes.warmMicrophone();
             dirty=true;
         }
     }
@@ -2172,9 +2188,12 @@ void loop() {
         M5.Mic.end();
         screenOff = true;
     }
-    if (!notes.busy() && !M5.Speaker.isPlaying() && !screenOff) {
-        if(screen==Screen::Badge || screen==Screen::Clock || screen==Screen::Focus || screen==Screen::Slides || screen==Screen::SecurityKey || musicScreen || badgeApp.uploading()) { if(M5.Mic.isRunning()) M5.Mic.end(); }
-        else notes.warmMicrophone();
+    if (!notes.busy() && !M5.Speaker.isPlaying()) {
+        if(microphonePreviewNeeded() && !badgeApp.uploading()) notes.warmMicrophone();
+        else {
+            if(M5.Mic.isRunning()) M5.Mic.end();
+            if(M5.Speaker.isRunning()) M5.Speaker.end();
+        }
     }
     if(quietSavePending && canSave()) {
         quietSaveFailed=!settings.save();quietSavePending=false;dirty=true;

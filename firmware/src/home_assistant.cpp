@@ -27,6 +27,7 @@ bool HomeAssistant::request(const Settings& settings, size_t favorite, bool acti
     auto* job = new (std::nothrow) Request{settings.haUrl, settings.haToken, settings.haCa,
                                          settings.favorites[favorite].entity, favorite, action, millis(),brightness};
     if (!job) return false;
+    pendingFavorite_=job->favorite;pendingRequestedAt_=job->requestedAt;
     if (xQueueSend(requests_, &job, 0) != pdTRUE) { delete job; return false; }
     busy_ = true;
     return true;
@@ -35,8 +36,8 @@ bool HomeAssistant::request(const Settings& settings, size_t favorite, bool acti
 bool HomeAssistant::poll(HomeResult& result) {
     HomeResult* completed;
     if (!results_ || xQueueReceive(results_, &completed, 0) != pdTRUE) return false;
-    result = *completed;
-    delete completed;
+    if(completed) {result=*completed;delete completed;}
+    else {result=HomeResult{};result.favorite=pendingFavorite_;result.requestedAt=pendingRequestedAt_;result.message="Out of memory";}
     busy_ = false;
     return true;
 }
@@ -46,7 +47,8 @@ void HomeAssistant::worker(void* context) {
     for (;;) {
         Request* job;
         if (xQueueReceive(self.requests_, &job, portMAX_DELAY) != pdTRUE) continue;
-        auto* result = new HomeResult(perform(*job));
+        auto* result = new (std::nothrow) HomeResult;
+        if(result) *result=perform(*job);
         delete job;
         xQueueSend(self.results_, &result, portMAX_DELAY);
     }

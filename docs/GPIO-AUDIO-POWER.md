@@ -30,3 +30,7 @@ Swipe down to Quick Settings, then tap **Power / Alimentazione** on the first ta
 - This is a software menu. It does not replace the physical button's reset/download recovery behavior. Actual PMIC shutdown and wake still require device verification.
 
 The menu retains the underlying page; merely opening/canceling it does not reset a presentation timer or stop its Bluetooth service. No Android app update is needed for the menu itself.
+
+## Resource and IMU audit
+
+The same development branch now includes an IMU level/acceleration page and power/RAM diagnostics. See [FIRMWARE-AUDIT.md](FIRMWARE-AUDIT.md) for implemented fixes, calibration, limitations and the required physical profiling matrix. It does not derive reliable speed/altitude from the IMU or claim measured battery consumption from source inspection.

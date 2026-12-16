@@ -65,7 +65,7 @@ L'APK installabile è `android/app/build/outputs/apk/debug/app-debug.apk`. Sull'
 
 ## Sviluppo banco prova
 
-Il branch `feature/gpio-buzzer` estende **GPIO → TEST** sull'M5 e **Tools → GPIO** nell'app: RGB ad anodo/catodo comune, resistenze e diodi con circuito esterno, driver specifici per luce/temperatura/umidità e ricezione/trasmissione IR. Include anche buzzer e menu alimentazione sul display. Sono necessarie build abbinate e verifiche elettriche; queste aggiunte non sono nei binari v0.1.0 pubblicati. [Cablaggio e limiti](docs/TEST-BOARD.md).
+Il branch `feature/gpio-buzzer` estende **GPIO → TEST** sull'M5 e **Tools → GPIO** nell'app: RGB ad anodo/catodo comune, resistenze e diodi con circuito esterno, driver specifici per luce/temperatura/umidità e ricezione/trasmissione IR. Include anche buzzer e menu alimentazione sul display. Sono necessarie build abbinate e verifiche elettriche; queste aggiunte non sono nei binari v0.1.0 pubblicati. [Cablaggio e limiti](docs/TEST-BOARD.md). Include anche livella/accelerazione IMU e diagnostica consumi/RAM: [audit firmware](docs/FIRMWARE-AUDIT.md), con calibrazione, risultati e misure hardware ancora necessarie.
 
 ## Personalizzazione e privacy
 

@@ -42,7 +42,8 @@ void MusicArtwork::worker(void* context) {
         Request* next;
         if(xQueueReceive(self.requests_,&next,portMAX_DELAY)!=pdTRUE) continue;
         std::unique_ptr<Request> request(next);
-        auto* result=new Result;
+        auto* result=new (std::nothrow) Result;
+        if(!result) {xQueueSend(self.results_,&result,portMAX_DELAY);continue;}
         result->url=request->url;
         {
             WiFiClient plain;WiFiClientSecure secure;
@@ -121,7 +122,9 @@ bool MusicArtwork::update(const music::Playback& p,const Settings& settings,bool
     }
     Result* finished;
     if(results_ && xQueueReceive(results_,&finished,0)==pdTRUE) {
-        std::unique_ptr<Result> result(finished);busy_=false;
+        busy_=false;
+        if(!finished) {retryAt_=millis()+30000;return true;}
+        std::unique_ptr<Result> result(finished);
         if(result->url==desired_ && result->size) {
             decode(result->bytes,result->size);
         }

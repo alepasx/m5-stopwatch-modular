@@ -34,4 +34,6 @@ private:
     static HomeResult perform(const Request& request);
     QueueHandle_t requests_ = nullptr, results_ = nullptr;
     bool busy_ = false;
+    size_t pendingFavorite_=0;
+    uint32_t pendingRequestedAt_=0;
 };

@@ -78,7 +78,7 @@ On the M5, open **System → Phone**, enable pairing and enter the displayed cod
 
 ## Test-board development
 
-The `feature/gpio-buzzer` branch expands **GPIO → TEST** on the watch and **Tools → GPIO** on Android: common-anode/cathode RGB LEDs, external-fixture resistance/diode measurements, named light/temperature/humidity sensor drivers and IR receive/transmit. It also includes the buzzer and on-screen power menu. These additions require matching firmware/app builds and external hardware verification; they are not in the published v0.1.0 binaries. See [wiring, supported sensors and limitations](docs/TEST-BOARD.md).
+The `feature/gpio-buzzer` branch expands **GPIO → TEST** on the watch and **Tools → GPIO** on Android: common-anode/cathode RGB LEDs, external-fixture resistance/diode measurements, named light/temperature/humidity sensor drivers and IR receive/transmit. It also includes the buzzer and on-screen power menu. These additions require matching firmware/app builds and external hardware verification; they are not in the published v0.1.0 binaries. See [wiring, supported sensors and limitations](docs/TEST-BOARD.md). The branch also adds an IMU level/acceleration view and power/RAM diagnostics; [the firmware audit](docs/FIRMWARE-AUDIT.md) lists fixes, calibration, test results and outstanding hardware measurements.
 
 ## Built with
 

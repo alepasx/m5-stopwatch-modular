@@ -15,6 +15,7 @@ harness = r'''
 #include <atomic>
 #include <algorithm>
 #include <ArduinoJson.h>
+#include "clock_profile.h"
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -24,6 +25,7 @@ harness = r'''
 #include <string>
 #include <vector>
 using String=std::string;
+ClockProfile cpuProfile;
 uint32_t now=1000,lastCpuWork=0,frequency=240;
 bool screenOff=false,cpuScaling=true,clockWorks=true;
 enum class Screen { Home,Diagnostics,Clock,Badge,Timer,Stopwatch,SecurityKey,Focus,Slides };
@@ -138,11 +140,12 @@ void idle() {
     assert(frequency==80);
 }
 int main() {
-    updateCpu(now,cpuWorkPending());assert(frequency==240 && changes.empty());
+    updateCpu(now,true);assert(frequency==240 && changes.empty());
     screenOff=true;now=2999;updateCpu(now,cpuWorkPending());assert(frequency==240);
     now=3000;updateCpu(now,cpuWorkPending());assert(frequency==80 && changes.size()==1);
     updateCpu(now,false);assert(changes.size()==1);
-    screenOff=false;updateCpu(now,cpuWorkPending());assert(frequency==240);
+    screenOff=false;updateCpu(now,cpuWorkPending());assert(frequency==80);
+    M5.BtnA.pressed=true;updateCpu(now,cpuWorkPending());assert(frequency==240);M5.BtnA.pressed=false;
     screenOff=true;idle();
     for(Work* work:{&home,&homeCommand,&portal,static_cast<Work*>(&badgeApp),&mqtt,&musicArtwork,&usbControl,static_cast<Work*>(&notes),&companion.relay_}) {
         companion.authenticated_=companion.subscribed_=true;
@@ -191,7 +194,7 @@ int main() {
     now=36499;batteryTick();assert(M5.Power.reads==3);
     now=36500;batteryTick();assert(M5.Power.reads==4);
     cpuScaling=clockWorks=true;frequency=240;now=100000;lastCpuWork=now;
-    for(auto passive:{Screen::Focus,Screen::Slides}) { screen=passive;idle();assert(frequency==80); }
+    for(auto passive:{Screen::Home,Screen::Focus,Screen::Slides}) { screen=passive;idle();assert(frequency==80); }
     screen=Screen::Clock;idle();
     const auto lastInteractionBoost=lastCpuWork;
     for(int frame=0;frame<120;++frame) {

@@ -17,7 +17,7 @@ def main():
     compiler=os.environ.get('CXX') or shutil.which('clang++') or shutil.which('g++')
     if not compiler: raise SystemExit('Install clang++ or g++')
     with tempfile.TemporaryDirectory(prefix='m5-checks-') as tmp:
-        for name in ['badge_publication','alarm','core','clock','relay','http_transfer','gradient','light','productivity','usb_input','security_key','regional','music','gpio','power_menu','bench']:
+        for name in ['badge_publication','alarm','core','clock','relay','http_transfer','gradient','light','productivity','usb_input','security_key','regional','music','gpio','power_menu','bench','imu_level','clock_profile']:
             binary=Path(tmp)/name
             run([compiler,'-std=c++17','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-I'+str(firmware/'include'),'-I'+str(dependency),firmware/f'tests/{name}_test.cpp','-o',binary])
             run([binary])
@@ -38,6 +38,7 @@ def main():
     run(['python3',firmware/'tests/gpio_tone_test.py'])
     run(['python3',firmware/'tests/power_actions_test.py'])
     run(['python3',firmware/'tests/bench_resources_test.py'])
+    run(['python3',firmware/'tests/resource_policy_test.py'])
     if args.android or args.release:
         run([ROOT/'android/gradlew','testDebugUnitTest','lintDebug','assembleDebug',*(['lintRelease','assembleRelease'] if args.release else [])],ROOT/'android')
         run(['python3',ROOT/'tools/check_badge_interop.py'])

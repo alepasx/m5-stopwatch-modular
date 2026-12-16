@@ -62,3 +62,9 @@ Manual bench actions, returning the same GPIO status as `gpio.get` with a `bench
 - `{"action":"ir_raw","pin":11,"khz":38,"raw_us":[9000,4500,560,560]}` sends bounded raw timings; maximum 200 entries/250ms total. This example is only a format example, not a complete remote command.
 
 `bench.rgb` describes RGB polarity/pins/channels; `bench.ir` describes the latest full frame and receiver state; `bench.result` is a timestamped component/sensor snapshot. Captures are RAM-only. Unknown hardware protocols are not inferred from I2C addresses. Inputs and outputs are 3.3V logic even when Grove power is 5V.
+
+### Resource profiling fields in `status`
+
+`battery_mv` adds the current battery voltage. `memory` reports `internal_free`, `internal_min_free`, `internal_largest_block`, `psram_free`, `psram_min_free`, `status_task_stack_min_free_bytes`, `cpu_mhz` and `mic_running`. Heap/stack sizes are bytes on the pinned ESP-IDF target. Minimum values are since-boot low-water marks; they do not recover after buffers are freed.
+
+`power_profile` reports cumulative `idle_80mhz_ms`, `boost_240mhz_ms`, `other_clock_ms` and current `screen_off`. These are approximate configured-clock residency times since the first scheduler sample, **not CPU utilization, electrical current, or energy**. A status request itself can trigger a high-frequency work boost; instantaneous `cpu_mhz` alone cannot establish idle behavior. No log files are written.

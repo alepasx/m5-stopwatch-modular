@@ -245,11 +245,15 @@ private val defaultGpioPins = listOf(
     val gpioState by repo.gpio.collectAsStateWithLifecycle()
     val connected by repo.connection.state.collectAsStateWithLifecycle()
     val busy by repo.busy.collectAsStateWithLifecycle()
-    LaunchedEffect(connected.connected) {
-        while(connected.connected && isActive) {
-            repo.pollGpio()
-            delay(1500)
+    val pollingScope=rememberCoroutineScope()
+    LifecycleResumeEffect(connected.connected) {
+        val job=pollingScope.launch {
+            while(connected.connected && isActive) {
+                repo.pollGpio()
+                delay(1500)
+            }
         }
+        onPauseOrDispose { job.cancel() }
     }
 
     val pins = remember(gpioState) {
@@ -276,6 +280,23 @@ private val defaultGpioPins = listOf(
             Button({ repo.gpioSafeOff() },Modifier.weight(1f),enabled=LocalAvailable.current && !busy) { Text(tr("Safe Off All","Spegni tutto")) }
             OutlinedButton({ repo.refreshDevice() },Modifier.weight(1f),enabled=LocalAvailable.current && !busy) { Text(tr("Refresh","Aggiorna")) }
         }
+    }
+
+    val deviceStatus by repo.status.collectAsStateWithLifecycle()
+    Section(tr("Device resources","Risorse dispositivo"),tr("Manual snapshot; refresh wakes the CPU. Clock residency is not current draw.","Istantanea manuale; aggiorna risveglia la CPU. Il tempo alle frequenze non misura la corrente.")) {
+        val memory=deviceStatus.optJSONObject("memory")
+        val profile=deviceStatus.optJSONObject("power_profile")
+        if(memory==null) Text(tr("Profiling telemetry requires updated firmware.","La telemetria richiede il firmware aggiornato."))
+        else {
+            Text("RAM free: ${memory.optLong("internal_free")/1024} KiB · min: ${memory.optLong("internal_min_free")/1024} KiB")
+            Text("Largest RAM block: ${memory.optLong("internal_largest_block")/1024} KiB")
+            Text("PSRAM free: ${memory.optLong("psram_free")/1024} KiB · min: ${memory.optLong("psram_min_free")/1024} KiB")
+            Text("Status task stack min free: ${memory.optLong("status_task_stack_min_free_bytes")} B")
+            Text("CPU: ${memory.optInt("cpu_mhz")} MHz · Mic: ${memory.optBoolean("mic_running")}")
+            Text("Battery: ${deviceStatus.optInt("battery_mv")} mV")
+            if(profile!=null) Text("80 MHz: ${profile.optLong("idle_80mhz_ms")/1000}s · 240 MHz: ${profile.optLong("boost_240mhz_ms")/1000}s")
+        }
+        Action(tr("Refresh device diagnostics","Aggiorna diagnostica")) { repo.refreshDevice() }
     }
 
     BenchControls(repo,gpioState,pins,selectedGpio)

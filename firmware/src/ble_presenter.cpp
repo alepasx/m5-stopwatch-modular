@@ -1,4 +1,5 @@
 #include "ble_presenter.h"
+#include <new>
 #include <BLEDevice.h>
 #include <BLESecurity.h>
 #include <host/ble_hs.h>
@@ -57,7 +58,8 @@ bool BlePresenter::begin(const String& deviceName, int batteryLevel) {
     server_->setCallbacks(this);
     server_->advertiseOnDisconnect(true);
 
-    hid_ = new BLEHIDDevice(server_);
+    hid_ = new (std::nothrow) BLEHIDDevice(server_);
+    if(!hid_) {stop();return false;}
     hid_->manufacturer()->setValue("M5Stack");
     hid_->pnp(0x02, 0xe502, 0xa111, 0x0210);
     hid_->hidInfo(0x00, 0x01);

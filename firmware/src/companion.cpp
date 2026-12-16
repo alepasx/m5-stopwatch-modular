@@ -1,3 +1,4 @@
+#include <esp_heap_caps.h>
 #include "i18n.h"
 #include "companion.h"
 #include "services/device_services.h"
@@ -228,6 +229,16 @@ void Companion::status(JsonObject out) const {
     out["note_chunk_bytes"] = maxBleAudioChunkBytes;
     out["name"] = name_;
     out["battery"] = M5.Power.getBatteryLevel();
+    out["battery_mv"]=M5.Power.getBatteryVoltage();
+    auto memory=out["memory"].to<JsonObject>();
+    memory["internal_free"]=heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+    memory["internal_min_free"]=heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+    memory["internal_largest_block"]=heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+    memory["psram_free"]=heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    memory["psram_min_free"]=heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM);
+    memory["status_task_stack_min_free_bytes"]=uxTaskGetStackHighWaterMark(nullptr);
+    memory["cpu_mhz"]=getCpuFrequencyMhz();
+    memory["mic_running"]=M5.Mic.isRunning();
     out["charging"] = M5.Power.isCharging() == m5::Power_Class::is_charging;
     out["wifi"] = WiFi.status() == WL_CONNECTED;
     if (WiFi.status() == WL_CONNECTED) out["rssi"] = WiFi.RSSI();
