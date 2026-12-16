@@ -6,6 +6,14 @@
 
 Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**, con launcher ispirato alla UserDemo e servizi derivati da StopWatch. Il progetto è in fase **alpha**: lo stato delle verifiche è indicato in [STATUS](docs/STATUS.md). L'immagine iniziale è un'anteprima del design.
 
+## Build di test GPIO
+
+Il branch `test/gpio-workbench` contiene firmware e app **0.1.0-gpio-test.1**. Scarica l'APK dalla [prerelease di test](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.1.0-gpio-test.1): dal telefono apri **Assets** e tocca il file `.apk`. La repository è privata: accedi prima a GitHub.
+
+Include **GPIO** sull'orologio e **Tools → GPIO** nell'app: I/O, impulsi, PWM/servo, grafico ADC1, scanner I2C, NeoPixel e UART. Le uscite e i 5V Grove si spengono uscendo dalla pagina, salvo attivazione di **BG**. I GPIO accettano solo logica a 3,3V; i segnali esterni devono ancora essere verificati sul dispositivo.
+
+La pagina **Slide** permette l'abbinamento diretto al PC come tastiera Bluetooth (`<nome dispositivo> Slide`), scollegando temporaneamente il companion Android. Include inoltre correzioni per caricamento badge, inizializzazione memoria e suoni Microclick. Il branch `main` resta separato.
+
 ## Cosa puoi fare
 
 - Attivare, nascondere e riordinare le pagine dall'app; scegliere quella iniziale.

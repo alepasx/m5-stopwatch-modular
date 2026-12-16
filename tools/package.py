@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Collect synthetic-data development artifacts and checksums outside the Git tree."""
 from pathlib import Path
-import hashlib,shutil,subprocess,sys,xml.etree.ElementTree as ET
+import hashlib,re,shutil,subprocess,sys,xml.etree.ElementTree as ET
 root=Path(__file__).resolve().parents[1];output=root/'dist';output.mkdir(exist_ok=True)
 for stale in output.glob('m5-stopwatch-modular-*'): stale.unlink()
-version='0.1.0-beta.1';build=root/'firmware/.pio/build/stopwatch';apk=root/'android/app/build/outputs/apk/debug/app-debug.apk'
+version=re.search(r'version\[\]="([^"]+)"', (root/'firmware/include/firmware.h').read_text()).group(1);build=root/'firmware/.pio/build/stopwatch';apk=root/'android/app/build/outputs/apk/debug/app-debug.apk'
 for path in [build/'firmware.bin',build/'bootloader.bin',build/'partitions.bin',apk]:
     if not path.is_file():raise SystemExit('Build firmware and Android first: '+path.name)
 for path in (root/'android/app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'):
@@ -24,7 +24,7 @@ factory=output/f'm5-stopwatch-modular-{version}-factory.bin'
 subprocess.run([sys.executable,'-m','esptool','--chip','esp32s3','merge-bin','--flash-mode','dio','--flash-freq','80m','--flash-size','16MB','-o',str(factory),'0',str(build/'bootloader.bin'),'0x8000',str(build/'partitions.bin'),'0xe000',str(boot),'0x10000',str(build/'firmware.bin')],check=True)
 files[factory.name]=factory
 (output/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256((output/name).read_bytes()).hexdigest()}  {name}\n' for name in sorted(files)))
-(output/'INSTALL.txt').write_text('''M5 StopWatch Modular 0.1.0-beta.1 — beta release artifacts
+(output/'INSTALL.txt').write_text(f'''M5 StopWatch Modular {version} — development release artifacts
 
 APK: locally signed development build, Android 9+.
 Firmware target: M5Stack StopWatch C152, 16 MiB flash.

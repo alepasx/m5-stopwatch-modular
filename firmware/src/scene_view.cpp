@@ -25,7 +25,7 @@ struct ModuleVisual {
     uint32_t color;
 };
 
-constexpr std::array<ModuleVisual, 16> moduleVisuals = {{
+constexpr std::array<ModuleVisual, 17> moduleVisuals = {{
     {"home", ui::Icon::House, 0x64d2ff},
     {"notes", ui::Icon::Mic, 0xffb36b},
     {"badge", ui::Icon::Badge, 0x6ce1e9},
@@ -42,6 +42,7 @@ constexpr std::array<ModuleVisual, 16> moduleVisuals = {{
     {"imu", ui::Icon::Compass, 0x73e2a7},
     {"fft", ui::Icon::Spectrum, 0x78acff},
     {"wheel", ui::Icon::Wheel, 0xff9ec7},
+    {"gpio", ui::Icon::Chip, 0x4de6c6},
 }};
 
 ModuleVisual visualFor(int app) {
@@ -100,6 +101,10 @@ String liveBadge(int app, const HomeLive& live, bool& activeDot) {
     if (id == "system" && live.ble) {
         activeDot = true;
         return "BLE";
+    }
+    if (id == "gpio" && (live.gpioActive || live.gpioExt5v)) {
+        activeDot = true;
+        return live.gpioExt5v ? "5V LIVE" : "LIVE";
     }
     return "";
 }

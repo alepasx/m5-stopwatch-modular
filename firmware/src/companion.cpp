@@ -22,13 +22,15 @@ constexpr const char* mouseUuid = "75f3a103-9e9a-4b9c-9d73-c85f44e6a001";
 }
 
 bool Companion::begin() {
+    if (server_) return true;
     char suffix[7];
     snprintf(suffix, sizeof(suffix), "%06lx", (unsigned long)(ESP.getEfuseMac() & 0xffffff));
     name_ = String("StopWatch-") + suffix;
-    packets_ = xQueueCreate(8, sizeof(Packet));
-    mousePackets_ = xQueueCreate(8, sizeof(MousePacket));
+    if (!packets_) packets_ = xQueueCreate(8, sizeof(Packet));
+    if (!mousePackets_) mousePackets_ = xQueueCreate(8, sizeof(MousePacket));
     if (!packets_ || !mousePackets_ || !BLEDevice::init(name_)) return false;
     BLEDevice::setMTU(517);
+    BLESecurity::resetSecurity();
     BLEDevice::setSecurityCallbacks(this);
     BLESecurity::setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM_BOND);
     BLESecurity::setCapability(ESP_IO_CAP_OUT);
@@ -38,7 +40,12 @@ bool Companion::begin() {
     ble_hs_cfg.sm_sc_only = 1;
     BLESecurity::setPassKey(true, esp_random() % 1000000);
     server_ = BLEDevice::createServer();
-    if (!server_) return false;
+    if (!server_) {
+        BLEDevice::setSecurityCallbacks(nullptr);
+        BLESecurity::resetSecurity();
+        BLEDevice::deinit(false);
+        return false;
+    }
     server_->setCallbacks(this);
     server_->advertiseOnDisconnect(false);
     auto* service = server_->createService(serviceUuid);
@@ -63,6 +70,33 @@ bool Companion::begin() {
     // Invalidate cached handles on bonded peers after a firmware restart, without deleting bonds.
     ble_svc_gatt_changed(1,0xffff);
     return true;
+}
+
+void Companion::stop() {
+    if (!server_) return;
+    badge_.abortUpload();
+    closePairing();
+    server_->advertiseOnDisconnect(false);
+    BLEDevice::stopAdvertising();
+    if (linked_) {
+        server_->disconnect(connection_);
+        const uint32_t deadline = millis() + 250;
+        while (linked_.load() && int32_t(millis() - deadline) < 0) delay(5);
+    }
+    server_->setCallbacks(nullptr);
+    BLEDevice::setSecurityCallbacks(nullptr);
+    BLESecurity::resetSecurity();
+    BLEDevice::deinit(false);
+    server_ = nullptr;
+    tx_ = nullptr;
+    mouseRx_ = nullptr;
+    linked_ = false;
+    authenticated_ = false;
+    subscribed_ = false;
+    reject_ = false;
+    advertise_ = false;
+    knownPeer_ = false;
+    resetTransfer();
 }
 
 bool Companion::pairing() const {
@@ -382,15 +416,14 @@ void Companion::update() {
     MousePacket mousePacket;
     while(xQueueReceive(mousePackets_,&mousePacket,0)==pdTRUE)
         if(mousePacket.session==transferSession_) usb_.motion(mousePacket.bytes,sizeof(mousePacket.bytes));
-    Packet packet;
     // A new request may arrive while the previous reply's note event is draining.
-    while (response_.isEmpty() && xQueueReceive(packets_, &packet, 0) == pdTRUE) {
-        if (packet.session != transferSession_) continue;
-        for (size_t i = 0; i < packet.size; ++i) {
+    while (response_.isEmpty() && xQueueReceive(packets_, &rxPacket_, 0) == pdTRUE) {
+        if (rxPacket_.session != transferSession_) continue;
+        for (size_t i = 0; i < rxPacket_.size; ++i) {
             if (!response_.isEmpty()) { reject_ = true; return; }
-            const auto result = line_.push(char(packet.bytes[i]));
+            const auto result = line_.push(char(rxPacket_.bytes[i]));
             if (result == BleLine::Result::Invalid) { reject_ = true; return; }
-            if (result == BleLine::Result::Complete) { request(line_.value()); line_.clear(); }
+            if (result == BleLine::Result::Complete) { request(line_.value()); line_.clear(); if (!server_) return; }
         }
     }
     if(response_.isEmpty() && line_.value().empty()) {
@@ -420,7 +453,7 @@ void Companion::update() {
         serializeJson(event, response_); response_ += '\n'; sent_ = 0;
     }
     for (unsigned int queued = 0; queued < 4 && !response_.isEmpty(); ++queued) {
-        if (!connected() || session_.load() != transferSession_) return;
+        if (!server_ || !tx_ || !connected() || session_.load() != transferSession_) return;
         const uint16_t mtu = server_->getPeerMTU(connection_);
         const size_t count = std::min(response_.length() - sent_, std::min(size_t(512), size_t(mtu >= 23 ? mtu - 3 : 20)));
         auto* buffer = ble_hs_mbuf_from_flat(response_.c_str() + sent_, count);

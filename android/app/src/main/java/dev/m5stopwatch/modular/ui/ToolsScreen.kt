@@ -26,9 +26,9 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun ToolsScreen(repo: DeviceRepository) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val names=listOf(tr("Clock","Tempo"),tr("Media","Media"),tr("Notes","Note"),tr("Home","Casa"),tr("USB","USB"))
+    val names=listOf(tr("Clock","Tempo"),tr("Media","Media"),tr("Notes","Note"),tr("Home","Casa"),tr("USB","USB"),tr("GPIO","GPIO"))
     FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) { names.forEachIndexed { index,name -> FilterChip(tab==index,{tab=index},{Text(name)}) } }
-    when(tab) { 0->ClockScreen(repo);1->MediaScreen(repo);2->NotesScreen(repo);3->HomeScreen(repo);4->UsbScreen(repo) }
+    when(tab) { 0->ClockScreen(repo);1->MediaScreen(repo);2->NotesScreen(repo);3->HomeScreen(repo);4->UsbScreen(repo);5->GpioScreen(repo) }
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun ClockScreen(repo: DeviceRepository) {
@@ -227,5 +227,187 @@ import java.util.Locale
         Text(tr("PC media keys","Tasti media PC"),style=MaterialTheme.typography.titleMedium)
         for(media in listOf("previous","play_pause","next","volume_down","mute","volume_up")) Action(media.replace('_',' ')) {repo.usbAction(JSONObject().put("kind","media").put("media",media))}
         Action(tr("Open standalone Slide mode","Apri modalità Slide autonoma")) {repo.openPage("slides")}
+    }
+}
+
+private data class DefaultGpioPin(val gpio: Int, val name: String, val location: String, val adc1: Boolean)
+private val defaultGpioPins = listOf(
+    DefaultGpioPin(3,"G3","Right",true), DefaultGpioPin(4,"G4","Right",true),
+    DefaultGpioPin(5,"G5","Right",true), DefaultGpioPin(6,"G6","Right",true),
+    DefaultGpioPin(7,"G7","Right",true), DefaultGpioPin(8,"G8","Right",true),
+    DefaultGpioPin(9,"G9","Left",true), DefaultGpioPin(10,"G10","Grove SDA",true),
+    DefaultGpioPin(11,"G11","Grove SCL",false), DefaultGpioPin(43,"G43","Left TX0",false),
+    DefaultGpioPin(44,"G44","Left RX0",false)
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun GpioScreen(repo: DeviceRepository) {
+    val gpioState by repo.gpio.collectAsStateWithLifecycle()
+    val connected by repo.connection.state.collectAsStateWithLifecycle()
+    val busy by repo.busy.collectAsStateWithLifecycle()
+    LaunchedEffect(connected.connected) {
+        while(connected.connected && isActive) {
+            repo.pollGpio()
+            delay(1500)
+        }
+    }
+
+    val pins = remember(gpioState) {
+        val raw = gpioState.optJSONArray("pins")?.objects()
+        if(raw.isNullOrEmpty()) defaultGpioPins.map { JSONObject().put("gpio",it.gpio).put("name",it.name).put("location",it.location).put("adc1",it.adc1).put("mode","input").put("level",false).put("freq",1000).put("duty",50).put("angle",90).put("mv",0) }
+        else raw
+    }
+    var selectedGpio by rememberSaveable { mutableIntStateOf(3) }
+    val activePin = pins.firstOrNull { it.optInt("gpio")==selectedGpio } ?: pins.first()
+    val curMode = activePin.optString("mode","input")
+    val curFreq = activePin.optInt("freq",1000)
+    val curDuty = activePin.optInt("duty",50)
+    val curAngle = activePin.optInt("angle",90)
+    val curMv = activePin.optInt("mv",0)
+    val curLevel = activePin.optBoolean("level",false)
+    val ext5v = gpioState.optBoolean("ext5v",false)
+    val keepActive = gpioState.optBoolean("keep_active",false)
+
+    Section(tr("Power & Safety","Alimentazione e Sicurezza"),tr("Outputs and Grove 5V default to Safe-Off when exiting the GPIO page unless Keep Active is enabled.","Uscite e Grove 5V si disattivano automaticamente all'uscita dalla pagina GPIO salvo attivazione in background.")) {
+        Action(tr("Open GPIO on M5","Apri GPIO sull'M5")) { repo.openPage("gpio") }
+        Toggle(tr("Grove 5V output","Uscita Grove 5V"),ext5v,{ repo.gpioSet(JSONObject().put("ext5v",it)) },enabled=LocalAvailable.current && !busy)
+        Toggle(tr("Keep active in background","Mantieni attivo in background"),keepActive,{ repo.gpioSet(JSONObject().put("keep_active",it)) },enabled=LocalAvailable.current && !busy)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button({ repo.gpioSafeOff() },Modifier.weight(1f),enabled=LocalAvailable.current && !busy) { Text(tr("Safe Off All","Spegni tutto")) }
+            OutlinedButton({ repo.refreshDevice() },Modifier.weight(1f),enabled=LocalAvailable.current && !busy) { Text(tr("Refresh","Aggiorna")) }
+        }
+    }
+
+    Section(tr("Pin Workbench","Banco Pin (G3–G11, G43, G44)"),tr("3.3 V logic only. USB (G19/G20) and BOOT (G0) stay locked.","Solo logica 3.3 V. USB (G19/G20) e BOOT (G0) restano bloccati.")) {
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            pins.forEach { p ->
+                val num = p.optInt("gpio")
+                FilterChip(selectedGpio==num,{ selectedGpio=num },{ Text(p.optString("name","G$num")) })
+            }
+        }
+        val stateText = if(curMode=="adc") "$curMv mV" else if(curLevel) "HIGH (1)" else "LOW (0)"
+        Text("${activePin.optString("name")} · ${activePin.optString("location")} · $curMode · $stateText",style=MaterialTheme.typography.titleMedium)
+
+        val modes = buildList {
+            add("input" to "Input"); add("input_pullup" to "Pull-Up"); add("input_pulldown" to "Pull-Down")
+            add("output" to "Output"); add("pwm" to "PWM"); add("servo" to "Servo")
+            if(activePin.optBoolean("adc1",false)) add("adc" to "ADC1")
+        }
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            modes.forEach { (id,label) ->
+                FilterChip(curMode==id,{ repo.gpioSet(JSONObject().put("pin",selectedGpio).put("mode",id)) },{ Text(label) },enabled=LocalAvailable.current && !busy)
+            }
+        }
+
+        when(curMode) {
+            "output" -> {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ repo.gpioSet(JSONObject().put("pin",selectedGpio).put("mode","output").put("level",true)) },Modifier.weight(1f),enabled=LocalAvailable.current && !busy) { Text(tr("Set HIGH","Metti HIGH")) }
+                    OutlinedButton({ repo.gpioSet(JSONObject().put("pin",selectedGpio).put("mode","output").put("level",false)) },Modifier.weight(1f),enabled=LocalAvailable.current && !busy) { Text(tr("Set LOW","Metti LOW")) }
+                }
+                Action(tr("Pulse 200 ms","Impulso 200 ms")) { repo.gpioSet(JSONObject().put("pin",selectedGpio).put("pulse_ms",200)) }
+            }
+            "pwm" -> {
+                var pwmFreq by remember(selectedGpio,curFreq) { mutableIntStateOf(curFreq) }
+                var pwmDuty by remember(selectedGpio,curDuty) { mutableFloatStateOf(curDuty.toFloat()) }
+                FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    listOf(100,500,1000,5000,20000).forEach { f -> FilterChip(pwmFreq==f,{ pwmFreq=f },{ Text("${f}Hz") }) }
+                }
+                Text("Duty: ${pwmDuty.toInt()}%")
+                Slider(pwmDuty,{ pwmDuty=it },valueRange=0f..100f)
+                Action(tr("Apply PWM","Applica PWM")) { repo.gpioSet(JSONObject().put("pin",selectedGpio).put("mode","pwm").put("freq",pwmFreq).put("duty",pwmDuty.toInt())) }
+            }
+            "servo" -> {
+                var servoAngle by remember(selectedGpio,curAngle) { mutableFloatStateOf(curAngle.toFloat()) }
+                Text("${tr("Angle","Angolo")}: ${servoAngle.toInt()}° (50 Hz)")
+                Slider(servoAngle,{ servoAngle=it },valueRange=0f..180f)
+                FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    listOf(0,90,180).forEach { a -> FilterChip(servoAngle.toInt()==a,{ servoAngle=a.toFloat() },{ Text("${a}°") }) }
+                }
+                Action(tr("Apply Servo","Applica Servo")) { repo.gpioSet(JSONObject().put("pin",selectedGpio).put("mode","servo").put("angle",servoAngle.toInt())) }
+            }
+            "adc" -> {
+                Text(String.format(Locale.ROOT,"%.2f V (%d mV)",curMv/1000f,curMv),style=MaterialTheme.typography.titleMedium)
+                LinearProgressIndicator(progress={ (curMv/3300f).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
+            }
+        }
+    }
+
+    Section(tr("Grove I2C Scanner","Scanner I2C Grove"),tr("Detects devices on G10 (SDA) / G11 (SCL). Enable Grove 5V above if powering a module.","Rileva dispositivi su G10 (SDA) / G11 (SCL). Attiva Grove 5V sopra se necessario.")) {
+        Action(tr("Scan I2C bus","Scansiona bus I2C")) { repo.gpioScanI2c() }
+        val i2cList = gpioState.optJSONArray("i2c")?.objects() ?: emptyList()
+        if(!gpioState.optBoolean("i2c_scanned",false)) Text(tr("Tap Scan I2C bus to probe G10/G11.","Premi Scansiona bus I2C per verificare G10/G11."),style=MaterialTheme.typography.bodySmall)
+        else if(i2cList.isEmpty()) Text(tr("No I2C device detected.","Nessun dispositivo I2C rilevato."),style=MaterialTheme.typography.bodySmall)
+        else i2cList.forEach { dev -> Text("${dev.optString("hex")} · ${dev.optString("guess")}",style=MaterialTheme.typography.bodyMedium) }
+    }
+
+    Section(tr("WS2812B / NeoPixel Tester","Tester WS2812B / NeoPixel")) {
+        val neoObj = gpioState.optJSONObject("neo")
+        var neoPin by rememberSaveable { mutableIntStateOf(neoObj?.optInt("pin",10) ?: 10) }
+        var neoCountText by rememberSaveable { mutableStateOf((neoObj?.optInt("count",8) ?: 8).toString()) }
+        var neoBright by rememberSaveable { mutableFloatStateOf((neoObj?.optInt("brightness",48) ?: 48).toFloat()) }
+        var neoEffect by rememberSaveable { mutableStateOf(neoObj?.optString("effect","off") ?: "off") }
+        var neoR by rememberSaveable { mutableIntStateOf(neoObj?.optInt("r",0) ?: 0) }
+        var neoG by rememberSaveable { mutableIntStateOf(neoObj?.optInt("g",255) ?: 255) }
+        var neoB by rememberSaveable { mutableIntStateOf(neoObj?.optInt("b",128) ?: 128) }
+
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            pins.forEach { p ->
+                val num = p.optInt("gpio")
+                FilterChip(neoPin==num,{ neoPin=num },{ Text("G$num") })
+            }
+        }
+        Editor(tr("LED count (1–60)","Numero LED (1–60)"),neoCountText,{ neoCountText=it },numeric=true)
+        Text("${tr("Brightness","Luminosità")}: ${(neoBright.toInt()*100)/255}%")
+        Slider(neoBright,{ neoBright=it },valueRange=0f..255f)
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("off" to "Off","solid" to "Solid","rainbow" to "Rainbow","chase" to "Chase").forEach { (id,label) ->
+                FilterChip(neoEffect==id,{ neoEffect=id },{ Text(label) })
+            }
+        }
+        val swatches = listOf(
+            Triple("Red",255,40) to 40, Triple("Green",40,255) to 80, Triple("Blue",60,120) to 255,
+            Triple("Cyan",0,255) to 180, Triple("Amber",255,180) to 20, Triple("Purple",180,80) to 255, Triple("White",255,255) to 255
+        )
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            swatches.forEach { (rgb,blue) ->
+                val (label,rVal,gVal) = rgb
+                FilterChip(neoR==rVal && neoG==gVal && neoB==blue,{ neoR=rVal; neoG=gVal; neoB=blue; if(neoEffect=="off") neoEffect="solid" },{ Text(label) })
+            }
+        }
+        Action(tr("Apply NeoPixel","Applica NeoPixel")) {
+            val count = (neoCountText.toIntOrNull() ?: 8).coerceIn(1,60)
+            repo.gpioNeoPixel(JSONObject().put("pin",neoPin).put("count",count).put("brightness",neoBright.toInt()).put("r",neoR).put("g",neoG).put("b",neoB).put("effect",neoEffect))
+        }
+    }
+
+    Section(tr("Pocket UART Serial Monitor","Monitor Seriale UART"),tr("Serial1 monitor on G43 (TX) / G44 (RX).","Monitor Serial1 su G43 (TX) / G44 (RX).")) {
+        val uartObj = gpioState.optJSONObject("uart")
+        val uartActive = uartObj?.optBoolean("active",false) == true
+        var uartBaud by rememberSaveable { mutableIntStateOf(uartObj?.optInt("baud",115200) ?: 115200) }
+        var uartText by rememberSaveable { mutableStateOf("") }
+
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf(9600,19200,38400,57600,115200).forEach { b -> FilterChip(uartBaud==b,{ uartBaud=b },{ Text("$b") }) }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button({
+                val payload = JSONObject().put("action",if(uartActive) "stop" else "start")
+                if(!uartActive) payload.put("baud",uartBaud)
+                repo.gpioUart(payload)
+            },Modifier.weight(1f),enabled=LocalAvailable.current && !busy) { Text(if(uartActive) tr("Stop UART","Ferma UART") else tr("Start UART","Avvia UART")) }
+            OutlinedButton({ repo.gpioUart(JSONObject().put("action","clear")) },Modifier.weight(1f),enabled=LocalAvailable.current && !busy) { Text(tr("Clear log","Pulisci")) }
+        }
+        val uartBytes = uartObj?.optLong("bytes",0) ?: 0L
+        val lines = uartObj?.optJSONArray("lines")?.strings() ?: emptyList()
+        Text("${if(uartActive) "Listening" else "Stopped"} · ${uartObj?.optInt("baud",uartBaud) ?: uartBaud} baud · $uartBytes B",style=MaterialTheme.typography.bodySmall)
+        Surface(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.surfaceVariant,shape=MaterialTheme.shapes.medium) {
+            Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                if(lines.isEmpty()) Text(tr("No serial lines received yet.","Nessuna riga seriale ricevuta."),style=MaterialTheme.typography.bodySmall)
+                else lines.forEach { Text(it,style=MaterialTheme.typography.bodySmall) }
+            }
+        }
+        Editor(tr("UART text","Testo UART"),uartText,{ uartText=it.take(128) })
+        Action(tr("Send UART","Invia UART")) { repo.gpioUart(JSONObject().put("action","send").put("text",uartText)) }
     }
 }

@@ -1,6 +1,15 @@
 # Beta status
 
-Version: `0.1.0-beta.1`. Scope: C152 firmware, Android 9+ companion, configurable portfolio badge and the inherited StopWatch integrations.
+Version: `0.1.0-gpio-test.1` on `test/gpio-workbench`. Scope: C152 firmware, Android 9+ companion, configurable portfolio badge and the inherited StopWatch integrations.
+
+## GPIO test branch — 16 December 2026
+
+- Matching firmware and Android app, Android version code 3; 17 launcher modules in the full build.
+- GPIO Workbench: I/O, pulses, PWM/servo, ADC1 plots, Grove I2C address scanning/chip hints, NeoPixel patterns, UART and Grove 5V. External GPIO signals have not been physically validated. I2C chip names are address hints, not confirmed detection or sensor drivers.
+- Default Safe-Off when leaving the GPIO page, optional explicit background mode. USB/boot and internal pins are excluded from the GPIO allow-list.
+- Bluetooth HID presentation mode swaps the companion BLE service for a PC keyboard service while Slide is open. PC pairing and key delivery still require physical verification.
+- First-boot storage initialization, short badge filenames, reduced stack usage, and bundled Microclick UI sound pack.
+- Local verification for this test build: all three firmware environments, 14 sanitized portable test binaries, Python regressions and Android tests/lint/APK build (17 tests, no failures or skips) passed. Firmware was uploaded to C152 over USB with flash hash verification. Physical GPIO signals and PC pairing validation remain pending.
 
 ## Implemented
 

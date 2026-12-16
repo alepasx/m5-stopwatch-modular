@@ -2,6 +2,9 @@
 #include "core/page.h"
 #include "portfolio_qr.h"
 #include "services/device_services.h"
+#if STOPWATCH_WITH_GPIO
+#include "services/gpio_service.h"
+#endif
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <M5Unified.h>
@@ -11,6 +14,7 @@
 #include <esp_heap_caps.h>
 #include <time.h>
 #include "controls.h"
+#include "ble_presenter.h"
 #include "companion.h"
 #include "home_assistant.h"
 #include "home_state.h"
@@ -119,6 +123,7 @@ void extraStatus(JsonObject out);
 void deviceStatus(JsonObject out);
 Portal portal(settings, notes, canSave, onSettingsSaved);
 Companion companion(settings, notes, badgeApp, usbControl, canSave, onSettingsSaved, remoteOutput, extraStatus);
+BlePresenter blePresenter;
 MqttBridge mqtt(settings, canSave, onSettingsSaved, remoteOutput, deviceStatus);
 
 music::Target activeMediaTarget() {
@@ -324,7 +329,16 @@ void changeScreen(Screen next) {
     if(screen==Screen::Module) modular::Registry::instance().close();
     if(screen==Screen::Badge && next!=screen) { badgeQrUntil=0;M5.Display.setBrightness(settings.brightness); }
     if(screen==Screen::Slides && next!=Screen::Slides && presentationTime.running()) presentationTime.toggle(millis());
-    if(next==Screen::Slides && screen!=next) { presentationTime.reset();presentationTime.toggle(millis()); }
+    if(next==Screen::Slides && screen!=next) {
+        companion.stop();
+        const String slideName=companion.name().isEmpty()?String("StopWatch Slide"):companion.name()+" Slide";
+        if(!blePresenter.begin(slideName, batteryLevel)) toast(i18n::text("BLE non disponibile"));
+        presentationTime.reset();presentationTime.toggle(millis());
+    }
+    if(screen==Screen::Slides && next!=Screen::Slides) {
+        blePresenter.stop();
+        if(!companion.begin()) toast(i18n::text("Avvio companion BLE fallito"));
+    }
     if(screen==Screen::Badge && next!=Screen::Badge) badgeApp.suspend();
     if(next==Screen::UsbControl && screen!=next) usbPaused=false;
     if(displayDimmed && screen!=next) { displayDimmed=false; if(!screenOff) M5.Display.setBrightness(settings.brightness); }
@@ -444,6 +458,10 @@ scene_ui::HomeLive buildHomeLive() {
         if(!player.title.empty()) live.mediaTitle=player.title.c_str();
     }
     live.statusStyle=ui::StatusStyle(settings.statusStyle);
+#if STOPWATCH_WITH_GPIO
+    live.gpioActive=gpio_hw::service().state().hasActiveHardware();
+    live.gpioExt5v=gpio_hw::service().state().ext5v;
+#endif
     return live;
 }
 
@@ -958,7 +976,7 @@ void draw() {
         clockDrawnSecond=epoch;break;
     }
     case Screen::Focus: productivity_ui::focus(canvas,focusSession);break;
-    case Screen::Slides: productivity_ui::slides(canvas,presentationTime.elapsed(),usbControl.connected());break;
+    case Screen::Slides: productivity_ui::slides(canvas,presentationTime.elapsed(),usbControl.connected(),blePresenter.connected());break;
     case Screen::Timer: clock_ui::timer(canvas,clockTimer);break;
     case Screen::Stopwatch: clock_ui::stopwatch(canvas,chronometer);break;
     case Screen::NoteSaved: drawSaved(); break;
@@ -1123,9 +1141,14 @@ void playlistPage(uint32_t offset) {
 }
 
 void slideKey(bool next,bool blackout=false) {
-    if(!usbControl.connected()) { toast(i18n::text("Collega il cavo USB dati"));return; }
     const uint8_t key=blackout?0x05:settings.presentationPageKeys?(next?0x4e:0x4b):(next?0x4f:0x50);
-    if(!usbControl.presentationKey({key,0})) { toast(i18n::text("USB occupata: riprova"));return; }
+    if(usbControl.connected()) {
+        if(!usbControl.presentationKey({key,0})) { toast(i18n::text("USB occupata: riprova"));return; }
+    } else if(blePresenter.connected()) {
+        if(!blePresenter.sendKey(key)) { toast(i18n::text("Collega USB-C o Bluetooth al PC"));return; }
+    } else {
+        toast(i18n::text("Collega USB-C o Bluetooth al PC"));return;
+    }
     sound(sfx::Cue::Select);dirty=true;
 }
 
@@ -1268,8 +1291,8 @@ void selectAction(bool fromButton=false) {
     case Screen::FormatConfirm:
         sfx::stop();
         badgeApp.abortUpload();
-        { const bool initialized=notes.initializeStorage(); badgeApp.begin();
-          if(initialized) sfx::begin(settings.soundPack);
+        { const bool initialized=notes.initializeStorage();
+          if(initialized) { badgeApp.begin(); sfx::begin(settings.soundPack); }
           toast(initialized?i18n::text("Archivio inizializzato"):i18n::text("Inizializzazione archivio fallita")); }
         changeScreen(Screen::Diagnostics); break;
     }
@@ -1683,6 +1706,13 @@ bool extension(const String& op,JsonObjectConst input,JsonObject out,String& err
     } else if(op=="badge.qr") {
         changeScreen(Screen::Badge);badgeQrUntil=millis()+uint32_t(state.profile.qrSeconds)*1000;M5.Display.setBrightness(255);
     } else if(op=="alarms.dismiss") { alarmUntil=0;M5.Speaker.stop();M5.Power.setVibration(0); }
+    else if(op.startsWith("gpio.")) {
+#if STOPWATCH_WITH_GPIO
+        if(!gpio_hw::service().command(op,input,out,error)) return false;
+#else
+        error="GPIO module not compiled";
+#endif
+    }
     else return false;
     dirty=true;return true;
 }
@@ -1696,6 +1726,9 @@ void setup() {
     config.serial_baudrate = 115200;
     M5.begin(config);
     setPowerLed(false);
+#if STOPWATCH_WITH_GPIO
+    gpio_hw::service().begin();
+#endif
     Serial.printf("[boot] hardware=%d heap_ok=%d\n", int(M5.getBoard()), heap_caps_check_integrity_all(true));
     if (M5.getBoard() != m5::board_t::board_M5StopWatch) {
         Serial.println(i18n::text("Hardware diverso da M5Stack StopWatch: avvio interrotto."));
@@ -1782,6 +1815,9 @@ void loop() {
     if(screen==Screen::Module && !quickPanelOpen && !screenOff) {
         if(auto* page=modular::Registry::instance().active()) if(page->update(now,notes.busy() || notes.playing())) dirty=true;
     }
+#if STOPWATCH_WITH_GPIO
+    if(gpio_hw::service().tick(now) && screen==Screen::Module) dirty=true;
+#endif
     if(clockTimer.update(now) && !notes.busy() && !notes.playing()) {
         // A press begun before expiry must not restart or dismiss the new alert.
         controls.suppressTapUntilReleased();touchInput.suppressUntilReleased();
@@ -2004,6 +2040,7 @@ void loop() {
             const int level=M5.Power.getBatteryLevel();
             if(level!=batteryLevel) dirty=true;
             batteryLevel=level;batteryMv=M5.Power.getBatteryVoltage();lastBatteryRead=now;
+            if(blePresenter.active()) blePresenter.setBattery(batteryLevel);
         }
         updateCharging(now);
         if(!screenOff && !quickPanelOpen && screen==Screen::Diagnostics && diagnostic==6 && M5.Imu.isEnabled() && M5.Imu.update()) imu=M5.Imu.getImuData();
@@ -2040,7 +2077,7 @@ void loop() {
     if(screen==Screen::Badge) {
         if(badgeControlsUntil && int32_t(now-badgeControlsUntil)>=0) { badgeControlsUntil=0; dirty=true; }
     }
-    const bool keepDisplayOn=(screen==Screen::Slides && usbControl.connected()) || (screen==Screen::SecurityKey && security_key::connected()) || security_key::awaiting() || (screen==Screen::Clock && settings.clockKeepAwake) ||
+    const bool keepDisplayOn=(screen==Screen::Slides && (usbControl.connected() || blePresenter.connected())) || (screen==Screen::SecurityKey && security_key::connected()) || security_key::awaiting() || (screen==Screen::Clock && settings.clockKeepAwake) ||
         (screen==Screen::Badge && (badgeQrUntil || settings.badgeKeepAwake));
     const bool dim=keepDisplayOn && !badgeQrUntil && !quickPanelOpen && !notes.busy() && uint32_t(now-lastInteraction)>20000 &&
         (screen!=Screen::Badge || uint32_t(now-badgeApp.lastMotion())>20000);

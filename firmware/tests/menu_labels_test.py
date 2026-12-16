@@ -1,4 +1,4 @@
-"""Check the actual Inter font bounds for all 16 modules across the launcher layouts."""
+"""Check the actual Inter font bounds for all 17 modules across the launcher layouts."""
 from pathlib import Path
 import json
 import re
@@ -7,7 +7,7 @@ from PIL import ImageFont
 root = Path(__file__).resolve().parents[1]
 catalog = (root / "include/module_catalog.h").read_text()
 names = re.findall(r'X\("[^"]+",\s*"([^"]+)",', catalog)
-assert len(names) == 16, names
+assert len(names) == 17, names
 en = json.loads((root / "locales/en.json").read_text())
 
 scene = (root / "src/scene_view.cpp").read_text()

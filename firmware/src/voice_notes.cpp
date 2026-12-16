@@ -9,19 +9,36 @@
 #include <vector>
 
 bool VoiceNotes::begin() {
+    bool initializedBefore = false;
     Preferences preferences;
     if (preferences.begin("stopwatch", false)) {
         const String name = preferences.getString("last_note", "");
         if (policy::noteFilename(name.c_str())) lastSaved_ = String("/notes/") + name;
+        initializedBefore = preferences.getBool("fs_ready", false);
         preferences.end();
     }
     mounted_ = LittleFS.begin(false);
+    if (!mounted_ && !initializedBefore) {
+        Serial.println("[storage] LittleFS uninitialized, formatting partition...");
+        mounted_ = LittleFS.begin(true);
+        if (!mounted_) {
+            LittleFS.end();
+            if (LittleFS.format()) mounted_ = LittleFS.begin(false);
+        }
+    }
     if (mounted_) {
         if (!LittleFS.exists("/notes") && !LittleFS.mkdir("/notes")) {
+            Serial.println("[storage] Failed to create /notes");
             mounted_ = false;
         } else {
             recover();
+            if (!initializedBefore && preferences.begin("stopwatch", false)) {
+                preferences.putBool("fs_ready", true);
+                preferences.end();
+            }
         }
+    } else {
+        Serial.println("[storage] LittleFS mount failed");
     }
     return mounted_;
 }
@@ -95,7 +112,8 @@ bool VoiceNotes::start() {
     finishedEvent_ = succeeded_ = false;
     if (!mounted_) { fail(i18n::text("Inizializza l'archivio in Diagnostica")); return false; }
     if (count() >= policy::maxNotes) { fail(i18n::text("Archivio pieno: scarica e rimuovi note")); return false; }
-    if (LittleFS.totalBytes() - LittleFS.usedBytes() < policy::maxSamples * 2 + 65536) {
+    const size_t total = LittleFS.totalBytes(), used = LittleFS.usedBytes();
+    if (total <= used || total - used < policy::maxSamples * 2 + 65536) {
         fail(i18n::text("Spazio insufficiente: scarica e rimuovi note")); return false;
     }
     if (!warmMicrophone()) { fail(i18n::text("Microfono non disponibile")); return false; }

@@ -9,6 +9,9 @@
 #ifndef STOPWATCH_WITH_WHEEL
 #define STOPWATCH_WITH_WHEEL 1
 #endif
+#ifndef STOPWATCH_WITH_GPIO
+#define STOPWATCH_WITH_GPIO 1
+#endif
 #if STOPWATCH_WITH_IMU
 #define STOPWATCH_IMU(X) X("imu", "Movimento", 2, Module)
 #else
@@ -23,6 +26,11 @@
 #define STOPWATCH_WHEEL(X) X("wheel", "Ruota", 2, Module)
 #else
 #define STOPWATCH_WHEEL(X)
+#endif
+#if STOPWATCH_WITH_GPIO
+#define STOPWATCH_GPIO(X) X("gpio", "GPIO", 2, Module)
+#else
+#define STOPWATCH_GPIO(X)
 #endif
 // Stable IDs are the wire contract; indices are generated, never sent to clients.
 #define STOPWATCH_MODULES(X) \
@@ -41,4 +49,5 @@
  X("alarms", "Sveglie", 1, Module) \
  STOPWATCH_IMU(X) \
  STOPWATCH_SPECTRUM(X) \
- STOPWATCH_WHEEL(X)
+ STOPWATCH_WHEEL(X) \
+ STOPWATCH_GPIO(X)

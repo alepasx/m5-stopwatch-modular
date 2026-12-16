@@ -17,7 +17,7 @@ def main():
     compiler=os.environ.get('CXX') or shutil.which('clang++') or shutil.which('g++')
     if not compiler: raise SystemExit('Install clang++ or g++')
     with tempfile.TemporaryDirectory(prefix='m5-checks-') as tmp:
-        for name in ['badge_publication','alarm','core','clock','relay','http_transfer','gradient','light','productivity','usb_input','security_key','regional','music']:
+        for name in ['badge_publication','alarm','core','clock','relay','http_transfer','gradient','light','productivity','usb_input','security_key','regional','music','gpio']:
             binary=Path(tmp)/name
             run([compiler,'-std=c++17','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-I'+str(firmware/'include'),'-I'+str(dependency),firmware/f'tests/{name}_test.cpp','-o',binary])
             run([binary])

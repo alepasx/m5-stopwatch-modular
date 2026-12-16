@@ -10,8 +10,8 @@ android {
         applicationId = "dev.m5stopwatch.modular"
         minSdk = 28
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.0-beta.1"
+        versionCode = 3
+        versionName = "0.1.0-gpio-test.1"
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

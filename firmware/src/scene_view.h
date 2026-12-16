@@ -22,6 +22,8 @@ struct HomeLive {
     size_t noteCount = 0;
     bool mediaPlaying = false;
     String mediaTitle;
+    bool gpioActive = false;
+    bool gpioExt5v = false;
     ui::StatusStyle statusStyle = ui::StatusStyle::Minimal;
 };
 

@@ -20,6 +20,7 @@ public:
         : settings_(settings), notes_(notes), badge_(badge), usb_(usb), noteTransfer_(badge), canSave_(canSave), onSaved_(onSaved),
           output_(output), extraStatus_(extraStatus) {}
     bool begin();
+    void stop();
     void update();
     bool hasWork();
     void notesChanged() { notesChanged_ = true; }
@@ -70,6 +71,7 @@ private:
     QueueHandle_t packets_ = nullptr;
     QueueHandle_t mousePackets_ = nullptr;
     String name_, response_;
+    Packet rxPacket_{};
     BleLine line_;
     phone::Relay relay_;
     struct MediaEvent { String command, source; };

@@ -28,6 +28,7 @@ class DeviceRepository(val context: Context) {
     val clocks=MutableStateFlow(JSONObject())
     val alarms=MutableStateFlow(JSONArray())
     val notes=MutableStateFlow(JSONArray())
+    val gpio=MutableStateFlow(JSONObject())
     val mediaState: StateFlow<JSONObject> get() = phoneMedia.state
     val message=MutableStateFlow("")
     val busy=MutableStateFlow(false)
@@ -81,6 +82,7 @@ class DeviceRepository(val context: Context) {
         clocks.value=connection.request("clock.status")
         alarms.value=connection.request("alarms.get").optJSONArray("alarms") ?: JSONArray()
         notes.value=connection.request("notes.list").optJSONArray("notes") ?: JSONArray()
+        runCatching { gpio.value=connection.request("gpio.get") }
     }
     fun refreshDevice()=perform("Refreshing") { refresh() }
     fun patch(data: JSONObject)=perform("Saving settings") { config.value=connection.request("config.patch",data);status.value=connection.request("status") }
@@ -164,6 +166,12 @@ class DeviceRepository(val context: Context) {
         connection.request("usb.input",data.put("session",session))
     }
     fun usbAction(data: JSONObject)=perform("Sending USB input") { usb(data) }
+    suspend fun pollGpio() { if(!busy.value && connection.state.value.connected) runCatching { gpio.value=connection.request("gpio.get") } }
+    fun gpioSet(data: JSONObject)=perform("Updating GPIO") { gpio.value=connection.request("gpio.set",data) }
+    fun gpioSafeOff()=gpioSet(JSONObject().put("action","safe_off"))
+    fun gpioScanI2c()=perform("Scanning Grove I2C") { gpio.value=connection.request("gpio.i2c.scan") }
+    fun gpioNeoPixel(data: JSONObject)=perform("Updating NeoPixel") { gpio.value=connection.request("gpio.neopixel",data) }
+    fun gpioUart(data: JSONObject)=perform("Updating UART") { gpio.value=connection.request("gpio.uart",data) }
     private fun mediaSignature(s: JSONObject): String =
         "${s.optString("state")}|${s.optString("title")}|${s.optString("artist")}|${s.optString("app")}|${s.optString("source")}|${s.optJSONArray("sources")}|${s.optInt("volume")}|${s.optBoolean("muted")}|${s.optBoolean("rich")}"
     private suspend fun pushMediaState(force: Boolean=false) {

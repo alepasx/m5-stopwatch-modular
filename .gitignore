@@ -13,6 +13,7 @@ exports/
 *.p12
 *.p8
 local.properties
+LOCAL_CONTEXT.md
 # Build tools and generated output
 .venv/
 .pio/

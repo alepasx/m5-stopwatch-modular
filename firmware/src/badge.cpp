@@ -22,6 +22,9 @@ String hex(const uint8_t* bytes, size_t count) {
     for(size_t i=0;i<count;++i) { char pair[3]; snprintf(pair,sizeof(pair),"%02x",bytes[i]); result+=pair; }
     return result;
 }
+String badgePath(const String& digest) {
+    return digest.isEmpty() ? String("/badge.bin") : String("/badge-") + digest.substring(0, 16) + ".bin";
+}
 }
 struct Badge::Work { tinfl_decompressor decoder; uint8_t pixels[badge::frameBytes]; };
 
@@ -29,23 +32,26 @@ bool Badge::begin() {
     if(!mutex_) mutex_=xSemaphoreCreateMutex();
     if(!mutex_) return false;
     abortUpload(); suspend(); info_={}; digest_=""; error_=""; failed_=false;
-    filePath_=modular::services().profile.imageDigest.isEmpty()?String("/badge.bin"):String("/badge-")+modular::services().profile.imageDigest+".bin";
+    filePath_=badgePath(modular::services().profile.imageDigest);
     File file=LittleFS.open(filePath_,"r");
-    badge::Info loaded; String digest;
-    if(file) {
-        if(readInfo(file,loaded,digest)) { info_=loaded; digest_=digest; }
+    std::unique_ptr<badge::Info> loaded(new (std::nothrow) badge::Info{});
+    String digest;
+    if(file && loaded) {
+        if(readInfo(file,*loaded,digest)) { info_=*loaded; digest_=digest; }
         else error_=i18n::text("Badge salvato non valido");
     }
     return true;
 }
 
 bool Badge::readInfo(File& file, badge::Info& info, String& digest) {
-    std::array<uint8_t,badge::headerBytes+badge::maxFrames*badge::entryBytes> table{};
-    uint16_t count;
-    if(!file.seek(0) || file.read(table.data(),badge::headerBytes)!=badge::headerBytes ||
-       !badge::header(table.data(),badge::headerBytes,file.size(),count)) return false;
+    constexpr size_t tableSize=badge::headerBytes+badge::maxFrames*badge::entryBytes;
+    std::unique_ptr<uint8_t[]> table(new (std::nothrow) uint8_t[tableSize]);
+    if(!table) return false;
+    uint16_t count=0;
+    if(!file.seek(0) || file.read(table.get(),badge::headerBytes)!=badge::headerBytes ||
+       !badge::header(table.get(),badge::headerBytes,file.size(),count)) return false;
     const size_t bytes=count*badge::entryBytes;
-    if(file.read(table.data()+badge::headerBytes,bytes)!=bytes || !badge::parse(table.data(),badge::headerBytes+bytes,file.size(),info)) return false;
+    if(file.read(table.get()+badge::headerBytes,bytes)!=bytes || !badge::parse(table.get(),badge::headerBytes+bytes,file.size(),info)) return false;
     uint8_t hash[32];
     if(!file.seek(file.size()-sizeof(hash)) || file.read(hash,sizeof(hash))!=sizeof(hash)) return false;
     digest=hex(hash,sizeof(hash));
@@ -165,7 +171,8 @@ bool Badge::startUpload(size_t bytes, const String& digest, JsonObject out, Stri
     }
     for(char c:digest) if(!((c>='0'&&c<='9')||(c>='a'&&c<='f'))) { error=i18n::text("Impronta Badge non valida"); return false; }
     Lock guard(mutex_); clearUpload();
-    if(LittleFS.totalBytes()-LittleFS.usedBytes()<bytes+policy::maxSamples*2+131072) {
+    const size_t total=LittleFS.totalBytes(), used=LittleFS.usedBytes();
+    if(total<=used || total-used<bytes+policy::maxSamples*2+131072) {
         error=i18n::text("Spazio insufficiente: conserva e rimuovi alcune note"); return false;
     }
     upload_=LittleFS.open("/badge.upload","w");
@@ -203,8 +210,10 @@ bool Badge::commit(const String& id, String& error) {
     if(id!=uploadId_ || id.isEmpty() || received_!=expected_) { error=i18n::text("Trasferimento Badge incompleto"); return false; }
     upload_.flush(); upload_.close();
     File file=LittleFS.open("/badge.upload","r");
-    badge::Info next; String digest;
-    if(!file || !readInfo(file,next,digest) || digest!=expectedDigest_) { clearUpload(); error=i18n::text("Badge non valido"); return false; }
+    std::unique_ptr<badge::Info> next(new (std::nothrow) badge::Info{});
+    String digest;
+    if(!next) { clearUpload(); error=i18n::text("Badge non valido"); return false; }
+    if(!file || !readInfo(file,*next,digest) || digest!=expectedDigest_) { clearUpload(); error=i18n::text("Badge non valido"); return false; }
     mbedtls_sha256_context hash; mbedtls_sha256_init(&hash);
     bool ok=mbedtls_sha256_starts(&hash,0)==0 && file.seek(0);
     std::unique_ptr<uint8_t[]> bytes(new (std::nothrow) uint8_t[2048]);
@@ -213,11 +222,12 @@ bool Badge::commit(const String& id, String& error) {
     while(ok && left) {
         const size_t count=file.read(bytes.get(),std::min(left,size_t(2048)));
         ok=count>0 && mbedtls_sha256_update(&hash,bytes.get(),count)==0; left-=count;
+        yield();
     }
     ok=ok && mbedtls_sha256_finish(&hash,result)==0 && hex(result,32)==digest;
     mbedtls_sha256_free(&hash);
     if(ok) { free(cached_); cached_=nullptr; cacheAttempted_=false; }
-    if(!ok || !decode(file,next.frames[0])) { file.close(); clearUpload(); error=i18n::text("Verifica Badge fallita: precedente conservato"); return false; }
+    if(!ok || !decode(file,next->frames[0])) { file.close(); clearUpload(); error=i18n::text("Verifica Badge fallita: precedente conservato"); return false; }
     file.close();
     // Keep the old image until one NVS commit selects both the new profile and image.
     // A reset before that commit leaves the old profile/image valid; a reset after it selects the new pair.
@@ -225,7 +235,7 @@ bool Badge::commit(const String& id, String& error) {
     if(!stagedProfile_.isEmpty()) {
         JsonDocument document;if(deserializeJson(document,stagedProfile_) || !profile.update(document.as<JsonObjectConst>(),error)) { clearUpload();return false; }
     }
-    const String nextPath=String("/badge-")+digest+".bin";
+    const String nextPath=badgePath(digest);
     const bool published=badge::publish(filePath_,nextPath,
         [](const String& path) { return LittleFS.exists(path); },
         [](const String& path) { return LittleFS.rename("/badge.upload",path); },
@@ -233,7 +243,7 @@ bool Badge::commit(const String& id, String& error) {
         [](const String& path) { return LittleFS.remove(path); });
     if(!published) { clearUpload();error="Could not publish badge; previous badge retained";return false; }
     filePath_=nextPath;
-    info_=next; digest_=digest; error_=""; failed_=false; elapsed_=animationAt_=0; frame_=UINT16_MAX;
+    info_=*next; digest_=digest; error_=""; failed_=false; elapsed_=animationAt_=0; frame_=UINT16_MAX;
     clearUpload();
     suspend();
     return true;

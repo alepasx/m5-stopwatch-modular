@@ -26,19 +26,23 @@ inline bool header(const uint8_t* p, size_t n, size_t total, uint16_t& count) {
     return count>0 && count<=maxFrames && headerBytes+count*entryBytes+digestBytes<total;
 }
 inline bool parse(const uint8_t* p, size_t n, size_t total, Info& info) {
-    Info next;
-    if(!header(p,n,total,next.count) || n<headerBytes+next.count*entryBytes) return false;
-    uint64_t end=headerBytes+next.count*entryBytes, duration=0;
-    for(size_t i=0;i<next.count;++i) {
+    uint16_t count=0;
+    if(!header(p,n,total,count) || n<headerBytes+count*entryBytes) return false;
+    uint64_t end=headerBytes+count*entryBytes, duration=0;
+    for(size_t i=0;i<count;++i) {
         const auto* row=p+headerBytes+i*entryBytes;
-        auto& frame=next.frames[i];
-        frame={u32(row),u32(row+4),u32(row+8)};
+        const Frame frame{u32(row),u32(row+4),u32(row+8)};
         if(frame.offset!=end || !frame.bytes || frame.bytes>frameBytes+65536 || frame.milliseconds<100 || frame.milliseconds>15000) return false;
         end+=frame.bytes; duration+=frame.milliseconds;
         if(end>total-digestBytes || duration>15000) return false;
     }
     if(end!=total-digestBytes) return false;
-    next.bytes=total; next.milliseconds=duration; info=next;
+    info.frames.fill({});
+    info.count=count; info.bytes=total; info.milliseconds=uint32_t(duration);
+    for(size_t i=0;i<count;++i) {
+        const auto* row=p+headerBytes+i*entryBytes;
+        info.frames[i]={u32(row),u32(row+4),u32(row+8)};
+    }
     return true;
 }
 inline float wrap(float degrees) {

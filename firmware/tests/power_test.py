@@ -64,6 +64,7 @@ struct : Work {
     uint32_t lastMotion() const { return motionAt; }
 } badgeApp;
 Work usbControl;
+struct { bool activeFlag=false,linked=false; bool active() const { return activeFlag; } bool connected() const { return linked; } void setBattery(int) {} } blePresenter;
 namespace security_key { bool busyFlag=false; bool busy() { return busyFlag; } bool awaitingFlag=false; bool awaiting() { return awaitingFlag; } bool connectedFlag=false; bool connected() { return connectedFlag; } }
 struct : Work { bool playingFlag=false;bool playing() const { return playingFlag; } } notes;
 struct {

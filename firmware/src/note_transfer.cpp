@@ -10,6 +10,8 @@
 #include <mbedtls/ecp.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/x509_crt.h>
+#include <memory>
+#include <new>
 
 namespace {
 struct TransferActivity {
@@ -52,11 +54,11 @@ bool NoteTransfer::createIdentity() {
         keyBytes_ = keySize;
         memmove(certificate_.data(), certificate_.data() + certificate_.size() - certificateBytes_, certificateBytes_);
         memmove(key_.data(), key_.data() + key_.size() - keyBytes_, keyBytes_);
-        unsigned char encoded[1025];
+        std::unique_ptr<unsigned char[]> encoded(new (std::nothrow) unsigned char[1025]);
         size_t size = 0;
-        if (mbedtls_base64_encode(encoded, sizeof(encoded), &size, certificate_.data(), certificateBytes_) != 0) return false;
+        if (!encoded || mbedtls_base64_encode(encoded.get(), 1025, &size, certificate_.data(), certificateBytes_) != 0) return false;
         encoded[size] = 0;
-        encodedCertificate_ = reinterpret_cast<const char*>(encoded);
+        encodedCertificate_ = reinterpret_cast<const char*>(encoded.get());
         return true;
     }();
     mbedtls_x509write_crt_free(&certificate);
@@ -76,6 +78,7 @@ bool NoteTransfer::start() {
     config.prvtkey_len = keyBytes_;
     config.httpd.max_open_sockets = 1;
     config.httpd.max_uri_handlers = 2;
+    config.httpd.stack_size = 12288;
     config.httpd.recv_wait_timeout = 5;
     config.httpd.send_wait_timeout = 8;
     config.tls_handshake_timeout_ms = 8000;
@@ -157,10 +160,11 @@ esp_err_t NoteTransfer::sendNote(httpd_req_t* request) {
     httpd_resp_set_type(request, "audio/wav");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     httpd_resp_set_hdr(request, "Connection", "close");
-    char bytes[2048];
+    std::unique_ptr<char[]> bytes(new (std::nothrow) char[2048]);
+    if (!bytes) return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
     while (file.available()) {
-        const size_t count = file.read(reinterpret_cast<uint8_t*>(bytes), sizeof(bytes));
-        if (!count || httpd_resp_send_chunk(request, bytes, count) != ESP_OK) return ESP_FAIL;
+        const size_t count = file.read(reinterpret_cast<uint8_t*>(bytes.get()), 2048);
+        if (!count || httpd_resp_send_chunk(request, bytes.get(), count) != ESP_OK) return ESP_FAIL;
     }
     return httpd_resp_send_chunk(request, nullptr, 0);
 }
@@ -171,10 +175,11 @@ esp_err_t NoteTransfer::receiveBadge(httpd_req_t* request) {
     if(!self.authorize(request,true,upload,total)) return httpd_resp_send_err(request,HTTPD_403_FORBIDDEN,"Expired or invalid ticket");
     const TransferActivity activity{self.transferring_};
     if(request->content_len!=total || total>badge::maxBytes) return httpd_resp_send_err(request,HTTPD_400_BAD_REQUEST,"Invalid size");
-    uint8_t bytes[2048];
+    std::unique_ptr<uint8_t[]> bytes(new (std::nothrow) uint8_t[2048]);
+    if(!bytes) return httpd_resp_send_err(request,HTTPD_500_INTERNAL_SERVER_ERROR,"Out of memory");
     int socketError=0;
     // Retry temporary socket/TLS pauses without accepting a truncated file.
-    const auto result=transfer::receiveBody(bytes,sizeof(bytes),total,
+    const auto result=transfer::receiveBody(bytes.get(),2048,total,
         [&](uint8_t* buffer,size_t wanted) {
             socketError=httpd_req_recv(request,reinterpret_cast<char*>(buffer),wanted);
             return socketError;

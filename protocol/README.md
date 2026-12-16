@@ -36,5 +36,10 @@ Failures retain the ID, set `ok:false` and supply `error`. They must not be inte
 | `music.get/command` | Player info/sources/playlists; command refresh/play/pause/next/previous/source/playlists/playlist |
 | `usb.status/input` | Upstream session-gated mouse/keyboard commands |
 | `relay.configure/reply` | Enable phone bridge / return correlated favorite, music or artwork result |
+| `gpio.get` | Safe pin catalog/state (G3–G11, G43, G44), 5 V rail, background mode, I2C, NeoPixel and UART status |
+| `gpio.set` | Update `ext5v`, `keep_active`, `action:"safe_off"`, pin `mode`, output `level`, `pulse_ms`, PWM `freq`/`duty`, or Servo `angle` |
+| `gpio.i2c.scan` | Scan Grove `G10/G11` I2C bus (`0x08..0x77`) with chip hints |
+| `gpio.neopixel` | Configure WS2812B pin, LED `count` (1–60), `brightness` (0–255), RGB and `effect` (`off`/`solid`/`rainbow`/`chase`) |
+| `gpio.uart` | Control `Serial1` monitor (`start`/`stop`/`clear`/`pause`/`send`) with baud rate and TX/RX pin selection |
 
 The protocol version remains 1 with `status.modular=true` identifying these extensions. Clients must negotiate capabilities rather than sending extension operations to upstream firmware. Request limit is 12 KiB; the Android receiver allows 24 KiB responses. No arbitrary native plugins are uploaded at runtime.

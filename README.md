@@ -12,6 +12,16 @@ M5 StopWatch Modular is community firmware for the **M5Stack StopWatch C152**, p
 
 This is an **alpha implementation**. Compilation, host tests, Android runtime checks and physical hardware validation are reported separately in [Status](docs/STATUS.md). The illustration above is a design preview. This is not an official M5Stack product.
 
+## GPIO test build
+
+The `test/gpio-workbench` branch includes firmware **0.1.0-gpio-test.1** and the matching Android app (version code 3). Download the APK from [the test prerelease](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.1.0-gpio-test.1); on your phone, open **Assets**, download the `.apk`, and allow installation from your browser when Android asks. The repository is private, so sign into GitHub first. This development APK uses the same local signing key as the previous local build.
+
+New **GPIO** on the watch and **Tools → GPIO** on Android provide digital I/O, pulses, PWM/servo, ADC1 voltage plots, a Grove I2C scanner, NeoPixel patterns and a UART monitor. Outputs and Grove 5V turn off when leaving the watch page by default; enabling **BG** keeps them active. GPIO logic is 3.3V only. External pin signals and PC Bluetooth presentation pairing still require physical testing.
+
+**Slide** now advertises a Bluetooth keyboard named `<device name> Slide`. Open Slide, pair from the PC Bluetooth settings, then use the previous/next controls or blackout. Slide temporarily disconnects the Android companion; leaving it restores the phone service. USB-C presentation control remains available.
+
+This build also fixes badge upload paths/stack usage, initializes storage on first boot and bundles the Microclick sound pack. Main remains separate from this test branch.
+
 ## Make it yours
 
 - **Arrange your pages:** enable, hide and reorder compiled modules; choose the startup page. Settings survive a reboot.
@@ -52,7 +62,7 @@ On the M5, open **System → Phone**, enable pairing and enter the displayed cod
 ## Built for extension
 
 ```text
-firmware/src/core/        Page lifecycle and LVGL launcher
+firmware/src/core/        Page lifecycle and M5GFX launcher
 firmware/src/modules/     Independent native pages
 firmware/src/services/    Shared time, alarms and badge settings
 firmware/include/        Portable models and compiled-page catalog

@@ -176,6 +176,15 @@ void icon(M5Canvas& c, Icon name, int cx, int cy, int size, uint32_t color, uint
         }
         break;
     }
+    case Icon::Chip:
+        stroke(6,6,18,6);stroke(18,6,18,18);stroke(18,18,6,18);stroke(6,18,6,6);
+        stroke(9.5f,9.5f,14.5f,9.5f,1.3f);stroke(14.5f,9.5f,14.5f,14.5f,1.3f);
+        stroke(14.5f,14.5f,9.5f,14.5f,1.3f);stroke(9.5f,14.5f,9.5f,9.5f,1.3f);
+        for(float p:{9.0f,12.0f,15.0f}) {
+            stroke(p,2.5f,p,6.0f);stroke(p,18.0f,p,21.5f);
+            stroke(2.5f,p,6.0f,p);stroke(18.0f,p,21.5f,p);
+        }
+        break;
     }
 }
 void connectionIcon(M5Canvas& c,int cx,int cy,bool wifi,bool phone,uint32_t bg) {
