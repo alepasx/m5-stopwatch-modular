@@ -9,7 +9,7 @@ def run(args,cwd=ROOT):
     subprocess.run(list(map(str,args)),cwd=cwd,check=True)
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--firmware',action='store_true');p.add_argument('--android',action='store_true');args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--firmware',action='store_true');p.add_argument('--android',action='store_true');p.add_argument('--release',action='store_true',help='Also build and lint the signed Android release');args=p.parse_args()
     firmware=ROOT/'firmware'
     if args.firmware: run(['pio','run','-e','stopwatch'],firmware)
     dependency=firmware/'.pio/libdeps/stopwatch/ArduinoJson/src'
@@ -21,6 +21,11 @@ def main():
             binary=Path(tmp)/name
             run([compiler,'-std=c++17','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-I'+str(firmware/'include'),'-I'+str(dependency),firmware/f'tests/{name}_test.cpp','-o',binary])
             run([binary])
+    with tempfile.TemporaryDirectory(prefix='m5-catalog-') as tmp:
+        for variant,flags in [('normal',[]),('lab',['-DSTOPWATCH_FIDO_LAB']),('minimal',['-DSTOPWATCH_WITH_GPIO=0','-DSTOPWATCH_WITH_IMU=0','-DSTOPWATCH_WITH_SPECTRUM=0','-DSTOPWATCH_WITH_WHEEL=0'])]:
+            binary=Path(tmp)/variant
+            run([compiler,'-std=c++17','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',*flags,'-I'+str(firmware/'include'),firmware/'tests/module_catalog_test.cpp','-o',binary])
+            run([binary])
     gfx=next(iter((firmware/'.pio/libdeps/stopwatch').glob('M5GFX@*/src')),firmware/'.pio/libdeps/stopwatch/M5GFX/src')
     with tempfile.TemporaryDirectory(prefix='m5-qr-') as tmp:
         obj=Path(tmp)/'qr.o';binary=Path(tmp)/'qr'
@@ -30,9 +35,10 @@ def main():
         run([binary,fixture])
     run(['python3',firmware/'tools/generate_localizations.py','--check'])
     run(['python3',ROOT/'tools/check_privacy.py'])
-    if args.android:
-        run([ROOT/'android/gradlew','testDebugUnitTest','lintDebug','assembleDebug'],ROOT/'android')
+    if args.android or args.release:
+        run([ROOT/'android/gradlew','testDebugUnitTest','lintDebug','assembleDebug',*(['lintRelease','assembleRelease'] if args.release else [])],ROOT/'android')
         run(['python3',ROOT/'tools/check_badge_interop.py'])
         run(['python3',ROOT/'tools/check_android_native.py'])
+        if args.release: run(['python3',ROOT/'tools/check_android_native.py',ROOT/'android/app/build/outputs/apk/release/app-release.apk'])
     print('Requested checks passed. Radio, audio quality and Home Assistant require physical/integration checks.')
 if __name__=='__main__':main()

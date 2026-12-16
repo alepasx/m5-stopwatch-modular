@@ -46,7 +46,7 @@ int main() {
  }
  assert(!deserializeJson(document,R"({"home_apps":["system","focus","home"],"presentation_page_keys":true,"home_layout":"radial","status_style":"arc","home_buttons":"prev_next"})"));
  assert(update(document.as<JsonObjectConst>()));
- assert(settings.homeAppCount==3 && settings.homeApps[0]==7 && settings.homeApps[1]==8 && settings.presentationPageKeys);
+ assert(settings.homeAppCount==3 && settings.homeApps[0]==launcher::index("system") && settings.homeApps[1]==launcher::index("focus") && settings.presentationPageKeys);
  assert(settings.homeLayout==3 && settings.statusStyle==2 && settings.homeButtons==1);
  assert(!deserializeJson(document,"{}"));assert(update(document.as<JsonObjectConst>()));
  assert(settings.homeAppCount==3 && settings.presentationPageKeys && settings.homeLayout==3 && settings.statusStyle==2 && settings.homeButtons==1);

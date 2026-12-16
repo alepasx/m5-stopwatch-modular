@@ -3,6 +3,17 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// Signing material is local build configuration and never packaged in the app.
+val signingFields = setOf("ANDROID_SIGNING_STORE_FILE", "ANDROID_SIGNING_STORE_PASSWORD", "ANDROID_SIGNING_KEY_ALIAS", "ANDROID_SIGNING_KEY_PASSWORD")
+val localSigning = rootProject.projectDir.parentFile.resolve(".env").takeIf { it.isFile }
+    ?.readLines()?.mapNotNull { line ->
+        val parts = line.split('=', limit = 2)
+        if (parts.size == 2 && parts[0].trim() in signingFields)
+            parts[0].trim() to parts[1].trim().removeSurrounding("\"").removeSurrounding("'")
+        else null
+    }?.toMap().orEmpty()
+fun signingValue(name: String): String? = System.getenv(name) ?: localSigning[name]
+val releaseSigningReady = signingFields.all { !signingValue(it).isNullOrBlank() }
 android {
     namespace = "dev.m5stopwatch.modular"
     compileSdk = 35
@@ -10,13 +21,26 @@ android {
         applicationId = "dev.m5stopwatch.modular"
         minSdk = 28
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.0-gpio-test.1"
+        versionCode = 4
+        versionName = "0.1.0"
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    buildTypes { release { isMinifyEnabled = false } }
+    signingConfigs {
+        if (releaseSigningReady) create("privateRelease") {
+            storeFile = rootProject.projectDir.parentFile.resolve(signingValue("ANDROID_SIGNING_STORE_FILE")!!)
+            storePassword = signingValue("ANDROID_SIGNING_STORE_PASSWORD")
+            keyAlias = signingValue("ANDROID_SIGNING_KEY_ALIAS")
+            keyPassword = signingValue("ANDROID_SIGNING_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            if (releaseSigningReady) signingConfig = signingConfigs.getByName("privateRelease")
+        }
+    }
     testOptions { unitTests.isReturnDefaultValues = true; unitTests.isIncludeAndroidResources = true }
 }
 dependencies {

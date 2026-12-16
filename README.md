@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/hero.svg" alt="M5 StopWatch Modular — your watch, your pages, your portfolio" width="100%"></p>
 <p align="center">
-  <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-f6b26b">
+  <img alt="Version: 0.1.0" src="https://img.shields.io/badge/release-0.1.0-b6e9da">
   <img alt="Android 9+" src="https://img.shields.io/badge/Android-9%2B-b6e9da">
   <img alt="ESP32-S3" src="https://img.shields.io/badge/ESP32--S3-M5Stack_C152-84b9ff">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-84b9ff"></a>
@@ -10,17 +10,34 @@
 
 M5 StopWatch Modular is community firmware for the **M5Stack StopWatch C152**, paired with a native **Android 9+** companion. It brings a UserDemo-inspired launcher to the services from StopWatch, with independent native pages, editable layouts and a portfolio badge you can update from your phone.
 
-This is an **alpha implementation**. Compilation, host tests, Android runtime checks and physical hardware validation are reported separately in [Status](docs/STATUS.md). The illustration above is a design preview. This is not an official M5Stack product.
+**Version 0.1.0** is the first stable release, with known limitations: battery percentage is a voltage-based estimate and battery life has not been measured. Key/FIDO is excluded from normal firmware and remains LAB-only. See [validation status](docs/STATUS.md) for physical checks still pending. The illustration above is a design preview; this is not an official M5Stack product.
 
-## GPIO test build
+## Install in a few steps
 
-The `test/gpio-workbench` branch includes firmware **0.1.0-gpio-test.1** and the matching Android app (version code 3). Download the APK from [the test prerelease](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.1.0-gpio-test.1); on your phone, open **Assets**, download the `.apk`, and allow installation from your browser when Android asks. The repository is private, so sign into GitHub first. This development APK uses the same local signing key as the previous local build.
+1. Download the APK and firmware from [release v0.1.0](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.1.0), under **Assets**. Sign into GitHub if the repository is private.
+2. **Back up the M5 before your first installation.** With Python and a USB data cable, install esptool, then flash the downloaded image:
 
-New **GPIO** on the watch and **Tools → GPIO** on Android provide digital I/O, pulses, PWM/servo, ADC1 voltage plots, a Grove I2C scanner, NeoPixel patterns and a UART monitor. Outputs and Grove 5V turn off when leaving the watch page by default; enabling **BG** keeps them active. GPIO logic is 3.3V only. External pin signals and PC Bluetooth presentation pairing still require physical testing.
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install esptool==5.1.2
+mkdir -p backups
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 read-flash 0 0x1000000 backups/original-flash.bin
+# First installation from another firmware ONLY:
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-0.1.0-factory.bin
+```
 
-**Slide** now advertises a Bluetooth keyboard named `<device name> Slide`. Open Slide, pair from the PC Bluetooth settings, then use the previous/next controls or blackout. Slide temporarily disconnects the Android companion; leaving it restores the phone service. USB-C presentation control remains available.
+For an **existing Modular installation** using the matching partition table and app0, update with the firmware-only file instead; this preserves NVS and LittleFS:
 
-This build also fixes badge upload paths/stack usage, initializes storage on first boot and bundles the Microclick sound pack. Main remains separate from this test branch.
+```sh
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-0.1.0-firmware.bin
+```
+
+Replace the port with your own. On Windows use `.venv\Scripts\python.exe`. If reset/connection fails, see the [1200-baud download and reboot commands](docs/COMMANDS.md#usb-download-mode-quirk-and-reboot). Do not use the factory image for an ordinary update. Storage and the sound pack initialize automatically on first boot.
+
+3. On Android 9+, download **`m5-stopwatch-modular-0.1.0.apk`**, open it, and allow installation from your browser. This is a **signed, non-debuggable release APK**. Its private release key is kept outside Git; the public certificate fingerprint is attached to the release. Switching from the previous debug APK requires exporting app data and uninstalling the old app first; later official release APKs can update normally.
+4. Open **System → Phone** on the watch, enable pairing, then connect from the app and enter the displayed code.
+
+Full commands, recovery, signing, source builds and publishing are in [COMMANDS.md](docs/COMMANDS.md); the release also includes `INSTALL.txt`, `BUILD-INFO.json` and `SHA256SUMS`.
 
 ## Make it yours
 
@@ -29,13 +46,13 @@ This build also fixes badge upload paths/stack usage, initializes storage on fir
 - **Keep time:** six clock faces, stopwatch with up to 100 stored laps and CSV export, timer, weekly alarms and Focus/Pomodoro.
 - **Connect your home & media:** Home Assistant favorites, MQTT discovery/blueprints, dimmable lights, generic phone/USB-C/HA media control (Spotify, VLC, YouTube, YT Music) and optional phone bridge over HTTPS.
 - **Capture ideas:** voice recording, local playback/downloads, sharing and optional offline transcription using an imported Vosk model.
-- **Control a computer:** standalone presentation remote, USB-C PC media keys, plus USB mouse, scrolling and keyboard input from Android. Supports US and Italian layouts.
-- **Explore the hardware:** IMU, audio spectrum and lucky wheel are separate optional pages.
+- **Control a computer:** Bluetooth/USB-C presentation remote, USB-C PC media keys, plus USB mouse, scrolling and keyboard input from Android. Supports US and Italian layouts.
+- **Explore the hardware:** GPIO Workbench (I/O, PWM/servo, ADC plots, I2C scanner, NeoPixel and UART), IMU, audio spectrum and lucky wheel. GPIO logic is 3.3V; outputs and Grove 5V switch off on page exit unless BG is enabled.
 - **Keep personal data private:** ignored local `.env`, synthetic examples, private Android storage and Keystore-protected credentials. No project cloud account.
 
 Native firmware pages require a rebuild to add new code. Enabling or hiding an existing page, or changing your badge, does not. System recovery remains accessible. FIDO is retained only as an explicit experimental LAB build.
 
-## Get started
+## Build from source
 
 You need a C152, a USB data cable, Python/PlatformIO and an Android phone running **9 or newer**. Firmware builds pin PIOArduino, M5Unified, M5GFX, ArduinoJson and LVGL. Android uses Kotlin, Compose and a checked-in Gradle wrapper.
 
@@ -48,16 +65,20 @@ python3 -m venv .venv
 
 **Before the first installation, back up your flash.** Partition layouts differ between upstream projects. See [Setup](docs/SETUP.md) for backup, flashing, storage initialization, pairing and recovery. Do not erase or upload a filesystem as an ordinary update.
 
-Build Android with an installed JDK 17 or 21 and Android SDK 35:
+Build Android with an installed JDK 21 and Android SDK 35:
 
 ```sh
 cd android
 ./gradlew assembleDebug
 ```
 
-The installable development APK is `android/app/build/outputs/apk/debug/app-debug.apk`. For a Linux machine without the toolchain, [the setup helper](tools/setup_android.py) installs pinned tools in the user's cache. The SDK installer presents its license terms. No personal `.env` is packaged in an APK or public firmware.
+For development builds, the locally debug-signed APK is `android/app/build/outputs/apk/debug/app-debug.apk`. For a Linux machine without the toolchain, [the setup helper](tools/setup_android.py) installs pinned tools in the user's cache. The SDK installer presents its license terms. No personal `.env` is packaged in an APK or public firmware.
 
 On the M5, open **System → Phone**, enable pairing and enter the displayed code in Android's pairing dialog. Then use **Pages**, **Badge**, **Tools** and **Settings** in the companion.
+
+## Built with
+
+ESP32-S3 / Arduino-ESP32 **3.3.7** through pinned PIOArduino **55.03.37**, M5Unified **0.2.27**, M5GFX **0.2.34** and ArduinoJson **7.4.2**. The companion uses **Kotlin, Jetpack Compose, Android SDK 35 and JDK 21**, with Android **9+** support. Native pages use M5GFX; the pinned upstream tree retains its LVGL dependency. Exact build configuration and source commit accompany the release in `BUILD-INFO.json`.
 
 ## Built for extension
 

@@ -10,7 +10,9 @@ python3 -m venv .venv
 .venv/bin/pio run -d firmware -e stopwatch
 ```
 
-The `stopwatch-minimal` environment excludes IMU, spectrum and wheel pages. `stopwatch-lab` explicitly enables the inherited experimental FIDO implementation; it is not suitable for protecting important accounts.
+For ready-built APK/firmware and copyable install/update commands, start with [COMMANDS.md](COMMANDS.md).
+
+The `stopwatch-minimal` environment excludes IMU, spectrum, wheel and GPIO pages. `stopwatch-lab` explicitly enables the inherited experimental FIDO implementation; it is not suitable for protecting important accounts.
 
 ## Keep configuration private
 
@@ -44,9 +46,9 @@ After a verified backup, build and upload:
 .venv/bin/pio run -d firmware -e stopwatch --target upload --upload-port /dev/ttyACM0
 ```
 
-Replace the port with your own. The first installation from another firmware changes the partition layout; do not assume its files and settings will migrate. This project retains StopWatch's two 4 MiB app slots and LittleFS archive. On the first boot, if storage is uninitialized, open **System → Diagnostics → Storage / RAM** and initialize it using the confirmation on the M5. This is separate from an ordinary update. Do not initialize storage again to update firmware.
+Replace the port with your own. The first installation from another firmware changes the partition layout; do not assume its files and settings will migrate. This project retains StopWatch's two 4 MiB app slots and LittleFS archive. Uninitialized LittleFS storage initializes automatically on its first boot. Later mount failures do not silently reformat previously initialized storage. Manual formatting in **System → Diagnostics → Storage / RAM** erases the archive and is not an update step.
 
-Core sounds are optional. The imported sound installer is described in `firmware/docs/SETUP.md`; it does not replace the normal firmware. Alarms and timer completion also use a built-in tone when no sound pack is available.
+The normal firmware bundles and installs the Microclick UI sound pack. Sound can be disabled in settings; built-in tones remain the fallback. The imported optional sound installer is described in `firmware/docs/SETUP.md`.
 
 To recover from an unresponsive app, enter the device's USB download mode using its power/reset control, then restore the verified original flash. Keep the backup until you have validated the new installation.
 
@@ -60,7 +62,7 @@ cd android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-This produces a development APK signed by your local Android debug key. For stable releases use your own signing key outside Git; do not distribute unsigned APKs as installable releases.
+This produces a development APK signed by your local Android debug key. Official v0.1.0 uses a separate private release key; see [release signing and migration](COMMANDS.md#private-release-signing). Never distribute unsigned APKs as installable releases.
 
 1. On the M5 open System → Phone and enable the displayed pairing code.
 2. In the app choose Device → Find StopWatch and select your M5.

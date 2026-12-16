@@ -32,6 +32,11 @@
 #else
 #define STOPWATCH_GPIO(X)
 #endif
+#ifdef STOPWATCH_FIDO_LAB
+#define STOPWATCH_KEY(X) X("key", "Chiave", 2, SecurityKey)
+#else
+#define STOPWATCH_KEY(X)
+#endif
 // Stable IDs are the wire contract; indices are generated, never sent to clients.
 #define STOPWATCH_MODULES(X) \
  X("home", "Casa", 0, HomeAssistant) \
@@ -40,7 +45,7 @@
  X("clock", "Orologio", 1, ClockMenu) \
  X("media", "Media", 0, Media) \
  X("usb", "Ponte", 2, UsbControl) \
- X("key", "Chiave", 2, SecurityKey) \
+ STOPWATCH_KEY(X) \
  X("system", "Sistema", 2, System) \
  X("focus", "Focus", 1, Focus) \
  X("slides", "Slide", 2, Slides) \

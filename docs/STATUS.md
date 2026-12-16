@@ -1,6 +1,6 @@
 # Beta status
 
-Version: `0.1.0-gpio-test.1` on `test/gpio-workbench`. Scope: C152 firmware, Android 9+ companion, configurable portfolio badge and the inherited StopWatch integrations.
+Version: **0.1.0**, first stable release. Source: `release/0.1.0`, promoted to `main`. Scope: C152 firmware, Android 9+ companion, configurable portfolio badge and the inherited StopWatch integrations.
 
 ## GPIO test branch — 16 December 2026
 
@@ -11,16 +11,17 @@ Version: `0.1.0-gpio-test.1` on `test/gpio-workbench`. Scope: C152 firmware, And
 - First-boot storage initialization, short badge filenames, reduced stack usage, and bundled Microclick UI sound pack.
 - Local verification for this test build: all three firmware environments, 14 sanitized portable test binaries, Python regressions and Android tests/lint/APK build (17 tests, no failures or skips) passed. Firmware was uploaded to C152 over USB with flash hash verification. Physical GPIO signals and PC pairing validation remain pending.
 
-## Release decision and test follow-up
+## v0.1.0 release scope
 
-Keep `0.1.0-gpio-test.1` as a beta prerelease. Initial on-device use has been reported as looking good; this does not complete integration validation. The APK and firmware are already published on GitHub from `test/gpio-workbench`; `main` remains unchanged.
+Promoted at the maintainer's request after initial on-device testing. Stable is the distribution channel for the supported normal build; it does not claim that every optional integration has completed physical validation.
 
-- USB Bridge: user testing pending.
-- Battery percentage: user reports it may need adjustment. Calibration/reporting accuracy and runtime measurements are deferred; this release makes no battery changes.
-- Key module: the normal `stopwatch` firmware intentionally disables FIDO; it displays that a separate LAB build is required. The experimental `stopwatch-lab` authenticator is outside the stable feature scope.
-- GPIO signals, direct PC Bluetooth presentation pairing and remaining phone/device integrations still need physical testing.
+- Firmware and Android both report `0.1.0`; Android version code 4. Full firmware has **16 pages**. Key/FIDO is absent from the normal catalog and remains available only in the experimental LAB build.
+- The APK is a non-debuggable release build signed with a dedicated private release key. It uses a different certificate from prior debug APKs: export data before uninstalling those builds and installing this one. Later official releases retain this release certificate.
+- Battery percentage remains an approximate voltage-based reading; user-observed fluctuations and a reported 73% after an hour plugged in are not yet calibrated. That hour alone did not establish full charge. Battery runtime and current draw have not been measured. No charging voltage/current settings were changed.
+- USB Bridge user testing, actual PC Bluetooth pairing, GPIO electrical measurements and remaining real phone/device integrations are not reported as completed. Initial general use was reported as looking good.
+- Builds, host regressions and Android tests are recorded separately from physical validation. Exact source revision/configuration, public APK certificate and checksums accompany the release.
 
-This is suitable for a first testing release, but a stable 1.0 should follow validation of its supported core flows and resolution or clear documentation of known issues. No new APK installation is needed for this status/documentation update.
+See [COMMANDS.md](COMMANDS.md) for downloaded-image flashing, source builds, signing, packaging and recovery. No new flash was performed while preparing this release.
 
 ## Implemented
 

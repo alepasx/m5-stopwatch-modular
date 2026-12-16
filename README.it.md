@@ -4,15 +4,34 @@
 
 <p align="center"><img src="assets/hero.svg" alt="M5 StopWatch Modular" width="100%"></p>
 
-Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**, con launcher ispirato alla UserDemo e servizi derivati da StopWatch. Il progetto è in fase **alpha**: lo stato delle verifiche è indicato in [STATUS](docs/STATUS.md). L'immagine iniziale è un'anteprima del design.
+Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**. **v0.1.0** è la prima release stabile, con limiti dichiarati: percentuale batteria approssimativa, autonomia non misurata e Key/FIDO esclusa dalla build normale (solo LAB). Le verifiche fisiche ancora necessarie sono elencate in [Status](docs/STATUS.md).
 
-## Build di test GPIO
+## Installazione rapida
 
-Il branch `test/gpio-workbench` contiene firmware e app **0.1.0-gpio-test.1**. Scarica l'APK dalla [prerelease di test](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.1.0-gpio-test.1): dal telefono apri **Assets** e tocca il file `.apk`. La repository è privata: accedi prima a GitHub.
+Scarica i file da [release v0.1.0 → Assets](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.1.0). Se la repository è privata, accedi prima a GitHub. Collega l'M5 tramite un cavo USB dati e sostituisci la porta se necessario:
 
-Include **GPIO** sull'orologio e **Tools → GPIO** nell'app: I/O, impulsi, PWM/servo, grafico ADC1, scanner I2C, NeoPixel e UART. Le uscite e i 5V Grove si spengono uscendo dalla pagina, salvo attivazione di **BG**. I GPIO accettano solo logica a 3,3V; i segnali esterni devono ancora essere verificati sul dispositivo.
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install esptool==5.1.2
+mkdir -p backups
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 read-flash 0 0x1000000 backups/original-flash.bin
+# Solo prima installazione da un altro firmware:
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-0.1.0-factory.bin
+```
 
-La pagina **Slide** permette l'abbinamento diretto al PC come tastiera Bluetooth (`<nome dispositivo> Slide`), scollegando temporaneamente il companion Android. Include inoltre correzioni per caricamento badge, inizializzazione memoria e suoni Microclick. Il branch `main` resta separato.
+Per aggiornare un'installazione Modular con partizioni corrispondenti e app0, usa invece il solo firmware senza cancellare impostazioni o archivio:
+
+```sh
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-0.1.0-firmware.bin
+```
+
+Su Windows usa `.venv\Scripts\python.exe`. Non usare l'immagine factory per gli aggiornamenti ordinari. Per problemi di reset/connessione, recupero, comandi completi e build consulta [COMMANDS.md](docs/COMMANDS.md). Archivio e suoni si inizializzano al primo avvio.
+
+Sul telefono apri **`m5-stopwatch-modular-0.1.0.apk`**: è una **release firmata, non debuggabile**, con chiave privata esclusa da Git. Il certificato pubblico è allegato alla release. Per passare dalla vecchia APK debug devi esportare i dati dell'app, disinstallarla e installare la release; gli aggiornamenti ufficiali successivi manterranno la stessa firma. Poi apri **Sistema → Telefono** sull'M5 e abbina il companion.
+
+## Realizzato con
+
+ESP32-S3, Arduino-ESP32 **3.3.7**, PIOArduino **55.03.37**, M5Unified **0.2.27**, M5GFX **0.2.34**, ArduinoJson **7.4.2**, Kotlin e Jetpack Compose, SDK Android **35**, JDK **21**. La release include `BUILD-INFO.json`, `INSTALL.txt`, certificato pubblico e checksum SHA-256.
 
 ## Cosa puoi fare
 
@@ -21,10 +40,11 @@ La pagina **Slide** permette l'abbinamento diretto al PC come tastiera Bluetooth
 - Usare quadranti, cronometro con 100 giri ed esportazione CSV, timer, sveglie settimanali e Pomodoro.
 - Collegare Home Assistant tramite Wi-Fi/MQTT o ponte HTTPS Android, gestire preferiti e controllare media generici su telefono Android via BLE, PC via USB-C o Home Assistant (Spotify, VLC, YouTube, YT Music).
 - Registrare, scaricare, ascoltare e condividere note vocali; trascriverle offline importando un modello Vosk.
-- Usare l'M5 come telecomando presentazioni o ponte USB per mouse, tastiera e tasti media PC.
+- Usare l'M5 come telecomando presentazioni Bluetooth/USB-C o ponte USB per mouse, tastiera e tasti media PC.
+- Usare GPIO: I/O, PWM/servo, grafico ADC1, scanner I2C, NeoPixel e UART. Logica a 3,3V; uscite e Grove 5V si spengono all'uscita dalla pagina, salvo BG.
 - Aggiungere pagine native indipendenti: IMU, spettro audio e ruota casuale sono già disponibili come moduli facoltativi.
 
-## Installazione
+## Build da sorgente
 
 ```sh
 python3 -m venv .venv
@@ -34,7 +54,7 @@ python3 -m venv .venv
 
 Prima del primo flash esegui il backup: le partizioni dei progetti originali sono diverse. La guida [Setup](docs/SETUP.md) descrive caricamento, ripristino e inizializzazione dell'archivio. Gli aggiornamenti ordinari non richiedono cancellazione della flash o del filesystem.
 
-Per Android servono JDK 17 o 21 e SDK 35:
+Per Android servono JDK 21 e SDK 35:
 
 ```sh
 cd android
