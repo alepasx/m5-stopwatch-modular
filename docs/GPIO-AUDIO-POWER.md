@@ -16,6 +16,17 @@ It is Grove Port A: GND, 5V, GPIO10, GPIO11. Conventionally it is I2C (SDA=10, S
 
 M5Stack documents single-click power-on/reset, double-click power-off, and hold-to-enter-download-mode. This key is handled by the M5PM1 controller rather than a normal application GPIO. The ESP32 firmware cannot provide the requested short-click display sleep, long-hold confirmation menu and longer-hold hard reset by intercepting normal button events. No PMIC firmware modification is included.
 
-An on-screen power menu is the proposed software alternative; the user's control preference is pending. The existing physical recovery/download actions remain available. No power-button behavior has been changed in this branch.
+The on-screen power menu below is the selected software alternative. The existing physical recovery/download actions remain available. No power-button behavior has been changed in this branch.
 
 Hardware reference: https://docs.m5stack.com/en/core/StopWatch
+
+## On-screen power menu
+
+Swipe down to Quick Settings, then tap **Power / Alimentazione** on the first tab.
+
+- **Screen off:** blanks the display without powering off the watch or disconnecting radios. Touch or A/B wakes it; the waking input is suppressed so it does not activate a page control.
+- **Restart / Shutdown:** opens a separate confirmation screen. Confirm after the short accidental-tap guard, or Cancel / hold A to go back. B never confirms a power action.
+- Recording or badge upload blocks power actions. Pending quick-setting changes must save successfully before restart/shutdown. GPIO outputs are set to Safe-Off even if BG was enabled before restart/shutdown.
+- This is a software menu. It does not replace the physical button's reset/download recovery behavior. Actual PMIC shutdown and wake still require device verification.
+
+The menu retains the underlying page; merely opening/canceling it does not reset a presentation timer or stop its Bluetooth service. No Android app update is needed for the menu itself.

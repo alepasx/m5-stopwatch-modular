@@ -1,5 +1,6 @@
 #include "i18n.h"
 #include "quick_settings_view.h"
+#include "power_menu.h"
 #include <cstdio>
 
 namespace ui {
@@ -23,8 +24,10 @@ void quickSettings(M5Canvas& c,bool quiet,bool pending,bool saveFailed,int page,
         circleButton(c,{141,253,28},Icon::Moon,32,quiet?accent:surface,quiet?ink:white);
         label(c,i18n::text("Non disturbare"),262,244,Font::Small,color,fill,180);
         label(c,quiet?i18n::text("Attivo"):i18n::text("Disattivato"),262,276,Font::Body,color,fill,175);
-        label(c,saveFailed?i18n::text("Non salvato: riprova"):pending?i18n::text("Salvataggio in attesa"):quiet?i18n::text("Silenzio completo"):i18n::text("Suoni e vibrazione attivi"),233,344,Font::Small,muted,surface,292);
-        label(c,summary,233,373,Font::Small,charging?accent:muted,surface,292);
+        const auto r=power_menu::entry;
+        c.fillSmoothRoundRect(r.x,r.y,r.width,r.height,20,black);
+        label(c,i18n::italian?"Alimentazione":"Power",233,340,Font::Body,white,black,180);
+        label(c,saveFailed?i18n::text("Non salvato: riprova"):pending?i18n::text("Salvataggio in attesa"):summary,233,373,Font::Small,charging?accent:muted,surface,292);
     } else if(page==1 || page==2) {
         const int maximum=page==1?255:200,minimum=page==1?16:0;
         char percent[12];snprintf(percent,sizeof(percent),"%d%%",value*100/maximum);

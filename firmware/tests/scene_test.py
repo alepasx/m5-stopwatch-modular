@@ -65,6 +65,7 @@ void sound(sfx::Cue) {}
 void applySettings() {}
 uint32_t millis() { return now; }
 void changeScreen(Screen next) { screen=next;dirty=true; }
+void closePowerMenu() { screen=Screen::Home;dirty=true; }
 '''
 harness += function("void drawHome()")
 animation=next(line for line in source.splitlines() if "const bool animating=" in line)

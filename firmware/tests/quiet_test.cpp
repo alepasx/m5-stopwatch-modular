@@ -1,5 +1,6 @@
 #include "controls.h"
 #include "ui_layout.h"
+#include "power_menu.h"
 #include "policy.h"
 #include <ArduinoJson.h>
 #include <algorithm>
@@ -96,6 +97,8 @@ void nextAction(int=1) { ++nextCalls; }
 void selectAction(bool=false) { ++selectCalls; }
 void stopRecording() { ++stopCalls;notes.busyFlag=false; }
 
+void handlePowerTouch(const ui::Gesture&) {}
+void openPowerMenu() {}
 #include "quiet_functions.inc"
 
 int main() {

@@ -1,3 +1,4 @@
+#include "power_menu.h"
 #include "i18n.h"
 #include "core/page.h"
 #include "portfolio_qr.h"
@@ -98,6 +99,9 @@ ui::Icon noticeIcon=ui::Icon::Activity;
 uint32_t pressesA = 0, pressesB = 0;
 uint8_t displayColor = 0;
 int batteryLevel = -1, batteryMv = -1;
+power_menu::Model powerMenu;
+Screen powerReturn=Screen::Home;
+void closePowerMenu();
 int touchX = -1, touchY = -1;
 String notice, noticeDetail, groveResult;
 String activeSsid, activeWifiPassword;
@@ -326,6 +330,9 @@ void extraStatus(JsonObject out) {
 void deviceStatus(JsonObject out) { companion.status(out); }
 
 void changeScreen(Screen next) {
+    // A power overlay retains the underlying page until a real navigation occurs.
+    if(screen==Screen::PowerMenu) { screen=powerReturn;powerMenu.reset(); }
+
     if(screen==Screen::Module) modular::Registry::instance().close();
     if(screen==Screen::Badge && next!=screen) { badgeQrUntil=0;M5.Display.setBrightness(settings.brightness); }
     if(screen==Screen::Slides && next!=Screen::Slides && presentationTime.running()) presentationTime.toggle(millis());
@@ -914,6 +921,23 @@ void draw() {
         }
         break;
     }
+    case Screen::PowerMenu: {
+        const auto button=[&](ui::Rect r,const char* label) {
+            canvas.fillSmoothRoundRect(r.x,r.y,r.width,r.height,22,ui::surface);
+            ui::label(canvas,label,r.x+r.width/2,r.y+r.height/2,ui::Font::Body,ui::white,ui::surface,r.width-20);
+        };
+        ui::label(canvas,i18n::italian?"Alimentazione":"Power",233,104,ui::Font::Label,ui::white);
+        if(powerMenu.pending==power_menu::Choice::None) {
+            button(power_menu::sleep,i18n::italian?"Spegni schermo":"Screen off");
+            button(power_menu::restart,i18n::italian?"Riavvia":"Restart");
+            button(power_menu::shutdown,i18n::italian?"Spegni dispositivo":"Shutdown");
+        } else {
+            ui::label(canvas,powerMenu.pending==power_menu::Choice::Restart?(i18n::italian?"Riavviare?":"Restart device?"):(i18n::italian?"Spegnere?":"Shut down device?"),233,174,ui::Font::Body,ui::white);
+            button(power_menu::confirm,i18n::italian?"Conferma":"Confirm");
+        }
+        button(power_menu::cancel,i18n::italian?"Annulla":"Cancel");
+        break;
+    }
     case Screen::Home: drawHome(); break;
     case Screen::SecurityKey: {
         header(i18n::text("Chiave · LAB"));
@@ -1300,6 +1324,7 @@ void selectAction(bool fromButton=false) {
 }
 
 void backAction() {
+    if(screen==Screen::PowerMenu) { closePowerMenu();return; }
     switch(screen) {
     case Screen::Home: break;
     case Screen::Settings: changeScreen(ui::settingsSection(setting)==2?Screen::SettingsMenu:Screen::SettingsSection);break;
@@ -1409,6 +1434,61 @@ void stopRecording() {
     dirty=true;
 }
 
+void closePowerMenu() {
+    powerMenu.reset();screen=powerReturn;
+    controls.suppressTapUntilReleased();touchInput.suppressUntilReleased();
+    lastInteraction=millis();dirty=true;
+}
+
+void openPowerMenu() {
+    if(notes.busy()) { toast(i18n::italian?"Termina la registrazione":"Finish recording first");return; }
+    powerReturn=screen==Screen::PowerMenu?powerReturn:screen;
+    powerMenu.reset();
+    showQuickPanel(false);
+    screen=Screen::PowerMenu;dirty=true;
+}
+
+void executePowerChoice(power_menu::Choice choice) {
+    if(choice==power_menu::Choice::None) return;
+    if(notes.busy() || badgeApp.uploading() || !canSave()) {
+        toast(i18n::italian?"Attendi la fine dell'operazione":"Wait for the current operation");return;
+    }
+    if(choice==power_menu::Choice::ScreenOff) {
+        closePowerMenu();
+        sfx::stop();M5.Mic.end();M5.Display.setBrightness(0);
+        screenOff=true;displayDimmed=false;
+        controls.suppressTapUntilReleased();touchInput.suppressUntilReleased();
+        return;
+    }
+    if((quietSavePending || quietSaveFailed) && !settings.save()) {
+        toast(i18n::italian?"Salvataggio fallito":"Settings save failed");return;
+    }
+    quietSavePending=false;quietSaveFailed=false;
+#if STOPWATCH_WITH_GPIO
+    gpio_hw::service().safeOffAll();
+#endif
+    notes.stop();sfx::stop();M5.Speaker.stop();M5.Mic.end();
+    M5.Power.setVibration(0);setPowerLed(false);
+    if(choice==power_menu::Choice::Restart) { ESP.restart();return; }
+    M5.Power.powerOff();
+    // If the PMIC returns without removing power, keep the UI usable.
+    toast(i18n::italian?"Spegnimento richiesto":"Shutdown requested");dirty=true;
+}
+
+void handlePowerTouch(const ui::Gesture& gesture) {
+    using ui::GestureKind;
+        if(gesture.kind==GestureKind::Tap) {
+            const auto hit=[&](ui::Rect r) { return r.contains(gesture.x,gesture.y) && r.contains(gesture.originX,gesture.originY); };
+            if(hit(power_menu::cancel)) { backAction();return; }
+            if(powerMenu.pending!=power_menu::Choice::None) {
+                if(hit(power_menu::confirm)) executePowerChoice(powerMenu.consume(millis()));
+            } else if(hit(power_menu::sleep)) executePowerChoice(power_menu::Choice::ScreenOff);
+            else if(hit(power_menu::restart)) powerMenu.request(power_menu::Choice::Restart,millis());
+            else if(hit(power_menu::shutdown)) powerMenu.request(power_menu::Choice::Shutdown,millis());
+            dirty=true;
+        }
+}
+
 void handleTouch(const ui::Gesture& gesture) {
     using ui::Action;
     using ui::GestureKind;
@@ -1420,6 +1500,7 @@ void handleTouch(const ui::Gesture& gesture) {
     if(gesture.kind==GestureKind::None) return;
     lastInteraction=millis();
     if(gesture.kind==GestureKind::QuickOpen) { showQuickPanel(true);return; }
+    if(screen==Screen::PowerMenu && !quickPanelOpen) { handlePowerTouch(gesture);return; }
     if(quickPanelOpen) {
         if(gesture.kind==GestureKind::QuickClose) showQuickPanel(false);
         else if(gesture.kind==GestureKind::Left || gesture.kind==GestureKind::Right) {
@@ -1437,6 +1518,7 @@ void handleTouch(const ui::Gesture& gesture) {
             if(ui::quickClose.contains(gesture.x,gesture.y) && ui::quickClose.contains(gesture.originX,gesture.originY)) showQuickPanel(false);
             else {
                 for(int i=0;i<4;++i) if(ui::Circle{128+i*70,176,24}.contains(gesture.x,gesture.y) && ui::Circle{128+i*70,176,24}.contains(gesture.originX,gesture.originY)) { quickPage=i;quickPreview=-1;dirty=true;return; }
+                if(quickPage==0 && power_menu::entry.contains(gesture.x,gesture.y) && power_menu::entry.contains(gesture.originX,gesture.originY)) { openPowerMenu();return; }
                 if(quickPage==0 && ui::quietToggle.contains(gesture.x,gesture.y) && ui::quietToggle.contains(gesture.originX,gesture.originY)) toggleQuiet();
                 else if(quickPage==3) {
                     if(ui::quickLayoutCard.contains(gesture.x,gesture.y) && ui::quickLayoutCard.contains(gesture.originX,gesture.originY)) {
@@ -1857,6 +1939,7 @@ void loop() {
     }
     if(security_key::update(screen==Screen::SecurityKey && !quickPanelOpen && !notes.busy() && !screenOff,M5.BtnA.isPressed(),M5.BtnB.isPressed())) dirty=true;
     auto events=controls.update(now,M5.BtnA.isPressed(),M5.BtnB.isPressed());
+    if(screen==Screen::PowerMenu) events.next=events.select=events.recordStart=events.recordStop=false;
     if(screen==Screen::SecurityKey && !quickPanelOpen) {
         // Only the physical presence gate consumes B; never start recording or confirm through touch/BLE.
         events.next=events.select=events.recordStart=events.recordStop=false;

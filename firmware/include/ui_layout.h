@@ -12,7 +12,7 @@
 namespace ui {
 inline bool confirmationReady(uint32_t now, uint32_t openedAt) { return uint32_t(now-openedAt)>=350; }
 enum class Screen { Home, System, SettingsMenu, SettingsSection, Settings, Diagnostics, HomeAssistant, Notes, NoteSaved, Badge,
-                    Pairing, Companion, ActionConfirm, FormatConfirm, ForgetConfirm, ClockMenu, Clock, Timer, Stopwatch, Media, MusicSources, MusicMenu, MusicPlaylists, UsbControl, SecurityKey, Light, LightConfirm, Focus, Slides, Module };
+                    Pairing, Companion, ActionConfirm, FormatConfirm, ForgetConfirm, ClockMenu, Clock, Timer, Stopwatch, Media, MusicSources, MusicMenu, MusicPlaylists, UsbControl, SecurityKey, Light, LightConfirm, Focus, Slides, Module, PowerMenu };
 enum class Action { None, Back, Select, Next, Previous, Open, Record, Play, Stop, Slider, Increase, Decrease, Secondary };
 struct Target {
     Action action = Action::None;
@@ -157,6 +157,7 @@ inline Target hit(Screen screen, int x, int y, int selected, bool recording = fa
         for(int i=0;i<3;++i) if(Rect{109+i*84,clockTabsY-23,80,46}.contains(x,y)) return {Action::Open,i};
     }
     switch (screen) {
+    case Screen::PowerMenu:
     case Screen::Module: break;
     case Screen::Focus:
         if(Rect{109,330,248,56}.contains(x,y)) return {Action::Select};
