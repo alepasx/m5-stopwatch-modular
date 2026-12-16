@@ -11,6 +11,17 @@ Version: `0.1.0-gpio-test.1` on `test/gpio-workbench`. Scope: C152 firmware, And
 - First-boot storage initialization, short badge filenames, reduced stack usage, and bundled Microclick UI sound pack.
 - Local verification for this test build: all three firmware environments, 14 sanitized portable test binaries, Python regressions and Android tests/lint/APK build (17 tests, no failures or skips) passed. Firmware was uploaded to C152 over USB with flash hash verification. Physical GPIO signals and PC pairing validation remain pending.
 
+## Release decision and test follow-up
+
+Keep `0.1.0-gpio-test.1` as a beta prerelease. Initial on-device use has been reported as looking good; this does not complete integration validation. The APK and firmware are already published on GitHub from `test/gpio-workbench`; `main` remains unchanged.
+
+- USB Bridge: user testing pending.
+- Battery percentage: user reports it may need adjustment. Calibration/reporting accuracy and runtime measurements are deferred; this release makes no battery changes.
+- Key module: the normal `stopwatch` firmware intentionally disables FIDO; it displays that a separate LAB build is required. The experimental `stopwatch-lab` authenticator is outside the stable feature scope.
+- GPIO signals, direct PC Bluetooth presentation pairing and remaining phone/device integrations still need physical testing.
+
+This is suitable for a first testing release, but a stable 1.0 should follow validation of its supported core flows and resolution or clear documentation of known issues. No new APK installation is needed for this status/documentation update.
+
 ## Implemented
 
 - Separate repository with private `.env` excluded before configuration was created.
