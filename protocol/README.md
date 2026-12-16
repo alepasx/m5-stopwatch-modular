@@ -43,3 +43,9 @@ Failures retain the ID, set `ok:false` and supply `error`. They must not be inte
 | `gpio.uart` | Control `Serial1` monitor (`start`/`stop`/`clear`/`pause`/`send`) with baud rate and TX/RX pin selection |
 
 The protocol version remains 1 with `status.modular=true` identifying these extensions. Clients must negotiate capabilities rather than sending extension operations to upstream firmware. Request limit is 12 KiB; the Android receiver allows 24 KiB responses. No arbitrary native plugins are uploaded at runtime.
+
+### Timed GPIO buzzer output
+
+`gpio.set` accepts `{"pin":10,"tone_hz":1000,"tone_ms":500}`. Frequency: 100–10000 Hz; duration: 20–5000 ms. Both are required. The selected safe pin emits 50% duty PWM, then detaches to high-impedance input at expiry. Stop early with `{"pin":10,"mode":"input"}`. Safe-Off and page-exit cleanup also stop tones. A tone replaces the selected pin's previous peripheral configuration; other outputs are unchanged.
+
+Use a suitable passive piezo or an amplifier/driver input. Do not connect a low-impedance speaker/tweeter directly to GPIO. Active buzzers normally use digital on/off instead of pitch control. The Grove connector's 5V supply does not make its GPIO signals 5V tolerant.

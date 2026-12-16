@@ -181,6 +181,13 @@ void activeHardwareState() {
 }
 
 int main() {
+    assert(gpio_lab::validTone(440, 500));
+    assert(gpio_lab::validTone(100, 20));
+    assert(gpio_lab::validTone(10000, 5000));
+    assert(!gpio_lab::validTone(0, 500));
+    assert(!gpio_lab::validTone(10001, 500));
+    assert(!gpio_lab::validTone(1000, 0));
+    assert(!gpio_lab::validTone(1000, 5001));
     pinCatalogAndGuards();
     modesAndDutyMath();
     scopeRingBuffer();

@@ -107,6 +107,17 @@ bool GpioService::setPinMode(uint8_t gpio, gpio_lab::PinMode mode, String& error
     return true;
 }
 
+bool GpioService::playTone(uint8_t gpio, uint32_t hz, uint32_t ms, String& error) {
+    if (!gpio_lab::validTone(hz, ms)) {
+        error = "Tone requires 100-10000 Hz and 20-5000 ms";
+        return false;
+    }
+    if (!setPwm(gpio, hz, 50, error)) return false;
+    uint32_t until = millis() + ms;
+    state_.pins[size_t(gpio_lab::pinIndex(gpio))].pulseUntil = until ? until : 1;
+    return true;
+}
+
 bool GpioService::setOutputLevel(uint8_t gpio, bool high, String& error) {
     const int idx = gpio_lab::pinIndex(gpio);
     if (idx < 0) {
@@ -407,6 +418,10 @@ bool GpioService::tick(uint32_t now) {
         if (gpio_lab::pulseExpired(p, now)) {
             p.pulseUntil = 0;
             p.outputLevel = false;
+            if (p.mode == gpio_lab::PinMode::Pwm) {
+                String error;
+                setPinMode(gpio_lab::kPins[i].gpio, gpio_lab::PinMode::Input, error);
+            }
             if (p.mode == gpio_lab::PinMode::Output) {
                 digitalWrite(gpio_lab::kPins[i].gpio, LOW);
             }
@@ -501,6 +516,17 @@ bool GpioService::command(const String& op, JsonObjectConst input, JsonObject ou
     }
 
     if (op == "gpio.set") {
+        if (!input["tone_hz"].isUnbound()) {
+            if (!input["pin"].is<int>() || !gpio_lab::isSafePin(input["pin"].as<int>()) ||
+                !input["tone_hz"].is<uint32_t>() || !input["tone_ms"].is<uint32_t>()) {
+                error = "Invalid tone pin, frequency or duration";
+                return true;
+            }
+            playTone(uint8_t(input["pin"].as<int>()), input["tone_hz"].as<uint32_t>(), input["tone_ms"].as<uint32_t>(), error);
+            statusJson(out);
+            return true;
+        }
+
         if (!input["action"].isUnbound()) {
             if (!input["action"].is<const char*>()) {
                 error = "Invalid GPIO action";

@@ -108,7 +108,11 @@ public:
         }
 
         switch (tab_) {
-        case 0: drawIoTab(c, st); break;
+        case 0:
+            drawIoTab(c, st);
+            drawPillButton(c, {100,344,166,28}, "TONE 500ms", ui::surface, kCyan);
+            drawPillButton(c, {276,344,90,28}, "STOP", ui::surface, kRed);
+            break;
         case 1: drawAdcTab(c, st); break;
         case 2: drawI2cTab(c, st); break;
         case 3: drawLedTab(c, st); break;
@@ -138,6 +142,20 @@ public:
         }
         if (act != modular::Action::Tap) return false;
 
+        if (tab_ == 0 && inRect({100,344,166,28}, x, y)) {
+            const auto& p = svc.state().pins[selectedPin_];
+            String error;
+            const uint32_t hz = p.pwmFreq >= 100 && p.pwmFreq <= 10000 ? p.pwmFreq : 1000;
+            svc.playTone(gpio_lab::kPins[selectedPin_].gpio, hz, 500, error);
+            setError(error);
+            return true;
+        }
+        if (tab_ == 0 && inRect({276,344,90,28}, x, y)) {
+            String error;
+            svc.setPinMode(gpio_lab::kPins[selectedPin_].gpio, gpio_lab::PinMode::Input, error);
+            setError(error);
+            return true;
+        }
         // Global top badges & bottom safety bar
         if (inRect(rTop5v_, x, y) || inRect(rBot5v_, x, y)) {
             svc.setExt5v(!svc.state().ext5v);

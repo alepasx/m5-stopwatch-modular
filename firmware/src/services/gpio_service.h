@@ -20,6 +20,7 @@ public:
     bool setOutputLevel(uint8_t gpio, bool high, String& error);
     bool triggerPulse(uint8_t gpio, uint32_t durationMs, uint32_t now, String& error);
     bool setPwm(uint8_t gpio, uint32_t freq, uint8_t duty, String& error);
+    bool playTone(uint8_t gpio, uint32_t hz, uint32_t ms, String& error);
     bool setServo(uint8_t gpio, uint8_t angle, String& error);
 
     void sampleAllInputs();

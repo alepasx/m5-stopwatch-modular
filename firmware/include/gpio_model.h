@@ -6,6 +6,10 @@
 #include <string_view>
 
 namespace gpio_lab {
+inline bool validTone(uint32_t hz, uint32_t ms) {
+    return hz >= 100 && hz <= 10000 && ms >= 20 && ms <= 5000;
+}
+
 
 struct PinMeta {
     uint8_t gpio;

@@ -278,6 +278,15 @@ private val defaultGpioPins = listOf(
         }
     }
 
+    Section(tr("Buzzer / tone output","Buzzer / uscita tono"),tr("Passive piezo or amplifier input only; do not connect a speaker directly. Selected GPIO: ","Solo piezo passivo o ingresso amplificatore; non collegare uno speaker direttamente. GPIO selezionato: ")+selectedGpio) {
+        var toneHz by rememberSaveable { mutableIntStateOf(1000) }
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf(440,1000,2000,4000).forEach { hz -> FilterChip(toneHz==hz,{ toneHz=hz },{ Text("$hz Hz") }) }
+        }
+        Action(tr("Play 500 ms","Suona 500 ms")) { repo.gpioSet(JSONObject().put("pin",selectedGpio).put("tone_hz",toneHz).put("tone_ms",500)) }
+        Action(tr("Stop tone / release pin","Ferma tono / libera pin")) { repo.gpioSet(JSONObject().put("pin",selectedGpio).put("mode","input")) }
+    }
+
     Section(tr("Pin Workbench","Banco Pin (G3–G11, G43, G44)"),tr("3.3 V logic only. USB (G19/G20) and BOOT (G0) stay locked.","Solo logica 3.3 V. USB (G19/G20) e BOOT (G0) restano bloccati.")) {
         FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             pins.forEach { p ->
