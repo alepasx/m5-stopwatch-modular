@@ -49,3 +49,16 @@ The protocol version remains 1 with `status.modular=true` identifying these exte
 `gpio.set` accepts `{"pin":10,"tone_hz":1000,"tone_ms":500}`. Frequency: 100–10000 Hz; duration: 20–5000 ms. Both are required. The selected safe pin emits 50% duty PWM, then detaches to high-impedance input at expiry. Stop early with `{"pin":10,"mode":"input"}`. Safe-Off and page-exit cleanup also stop tones. A tone replaces the selected pin's previous peripheral configuration; other outputs are unchanged.
 
 Use a suitable passive piezo or an amplifier/driver input. Do not connect a low-impedance speaker/tweeter directly to GPIO. Active buzzers normally use digital on/off instead of pitch control. The Grove connector's 5V supply does not make its GPIO signals 5V tolerant.
+
+### `gpio.bench`
+
+Manual bench actions, returning the same GPIO status as `gpio.get` with a `bench` object:
+
+- `{"action":"rgb","r_pin":3,"g_pin":4,"b_pin":5,"common_anode":false,"r":255,"g":0,"b":0}`; three distinct allowed GPIOs and 0–255 channels. `rgb_stop` releases all three.
+- `{"action":"meter","pin":3,"mode":"resistance","reference_ohms":1000,"supply_mv":3300}`; ADC1 only. Mode `diode` reads forward mV/current using the same external fixture; minimum 1k reference for diode mode. No internal test-current source. See [wiring](../docs/TEST-BOARD.md).
+- `{"action":"sensor","sensor":"sht3x","address":68}`; alternatively `aht20` (56), `bh1750` (35/92), or `dht11`, `dht22`, `analog`, `digital` with `pin`. Driver/address are explicit; snapshots, minimum two seconds apart. Failed reads clear validity in the new result, not fabricated measurements.
+- `{"action":"ir_listen","pin":10}` / `{"action":"ir_stop"}`.
+- `{"action":"ir_send","pin":11,"hex":"0x20DF10EF"}` sends **NEC raw** only.
+- `{"action":"ir_raw","pin":11,"khz":38,"raw_us":[9000,4500,560,560]}` sends bounded raw timings; maximum 200 entries/250ms total. This example is only a format example, not a complete remote command.
+
+`bench.rgb` describes RGB polarity/pins/channels; `bench.ir` describes the latest full frame and receiver state; `bench.result` is a timestamped component/sensor snapshot. Captures are RAM-only. Unknown hardware protocols are not inferred from I2C addresses. Inputs and outputs are 3.3V logic even when Grove power is 5V.

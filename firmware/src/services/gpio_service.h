@@ -11,6 +11,12 @@ namespace gpio_hw {
 class GpioService {
 public:
     void begin();
+    bool benchCommand(JsonObjectConst input, JsonObject out, String& error);
+    void benchStatus(JsonObject out) const;
+    bool benchTick();
+    void benchReleasePin(uint8_t pin);
+    void stopRgb();
+    void stopIr();
     const gpio_lab::State& state() const { return state_; }
     gpio_lab::State& mutableState() { return state_; }
 
@@ -46,6 +52,20 @@ private:
     void transmitNeoPixel();
     bool isPinBusyForScope(size_t idx) const;
 
+    bool rgbActive_=false;
+    bool rgbAnode_=false;
+    std::array<int,3> rgbPins_{{-1,-1,-1}};
+    std::array<uint8_t,3> rgbValues_{};
+    int irPin_=-1;
+    String irProtocol_,irHex_;
+    uint32_t irFrames_=0;
+    uint16_t irAddress_=0,irCommand_=0;
+    uint16_t irBits_=0;
+    bool irOverflow_=false;
+    std::array<uint16_t,200> irRaw_{};
+    size_t irRawCount_=0;
+    JsonDocument benchResult_;
+    uint32_t lastSensorRead_=0;
     gpio_lab::State state_{};
     std::array<bool, gpio_lab::kPins.size()> ledcAttached_{};
     int rmtPin_ = -1;

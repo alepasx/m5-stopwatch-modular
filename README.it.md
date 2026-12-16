@@ -63,6 +63,10 @@ cd android
 
 L'APK installabile è `android/app/build/outputs/apk/debug/app-debug.apk`. Sull'M5 apri **Sistema → Telefono**, attiva l'abbinamento e inserisci il codice nella finestra di sistema Android. Dall'app puoi poi gestire pagine, badge, strumenti e impostazioni.
 
+## Sviluppo banco prova
+
+Il branch `feature/gpio-buzzer` estende **GPIO → TEST** sull'M5 e **Tools → GPIO** nell'app: RGB ad anodo/catodo comune, resistenze e diodi con circuito esterno, driver specifici per luce/temperatura/umidità e ricezione/trasmissione IR. Include anche buzzer e menu alimentazione sul display. Sono necessarie build abbinate e verifiche elettriche; queste aggiunte non sono nei binari v0.1.0 pubblicati. [Cablaggio e limiti](docs/TEST-BOARD.md).
+
 ## Personalizzazione e privacy
 
 I moduli inclusi nel firmware si gestiscono dall'app senza ricompilare. Per aggiungere nuovo codice nativo basta un modulo e la sua registrazione: [guida ai moduli](docs/MODULES.md). Timer, sveglie e registrazioni sono servizi indipendenti dalla pagina aperta.

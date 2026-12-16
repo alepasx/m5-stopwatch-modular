@@ -278,6 +278,8 @@ private val defaultGpioPins = listOf(
         }
     }
 
+    BenchControls(repo,gpioState,pins,selectedGpio)
+
     Section(tr("Buzzer / tone output","Buzzer / uscita tono"),tr("Passive piezo or amplifier input only; do not connect a speaker directly. Selected GPIO: ","Solo piezo passivo o ingresso amplificatore; non collegare uno speaker direttamente. GPIO selezionato: ")+selectedGpio) {
         var toneHz by rememberSaveable { mutableIntStateOf(1000) }
         FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {

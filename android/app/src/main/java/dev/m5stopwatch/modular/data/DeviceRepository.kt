@@ -168,6 +168,7 @@ class DeviceRepository(val context: Context) {
     fun usbAction(data: JSONObject)=perform("Sending USB input") { usb(data) }
     suspend fun pollGpio() { if(!busy.value && connection.state.value.connected) runCatching { gpio.value=connection.request("gpio.get") } }
     fun gpioSet(data: JSONObject)=perform("Updating GPIO") { gpio.value=connection.request("gpio.set",data) }
+    fun gpioBench(data: JSONObject)=perform("GPIO test board") { gpio.value=connection.request("gpio.bench",data) }
     fun gpioSafeOff()=gpioSet(JSONObject().put("action","safe_off"))
     fun gpioScanI2c()=perform("Scanning Grove I2C") { gpio.value=connection.request("gpio.i2c.scan") }
     fun gpioNeoPixel(data: JSONObject)=perform("Updating NeoPixel") { gpio.value=connection.request("gpio.neopixel",data) }

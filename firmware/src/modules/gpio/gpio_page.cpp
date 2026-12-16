@@ -100,8 +100,8 @@ public:
         drawPillButton(c, rTopBg_, "BG", st.keepActive ? kAmber : ui::surface, st.keepActive ? ui::ink : ui::muted);
 
         // 5-Tab Bar
-        const char* tabNames[5] = {"IO", "ADC", "I2C", "LED", "UART"};
-        for (int i = 0; i < 5; ++i) {
+        const char* tabNames[6] = {"IO", "ADC", "I2C", "LED", "UART", "TEST"};
+        for (int i = 0; i < 6; ++i) {
             const ui::Rect r = tabRect(i);
             const bool active = tab_ == i;
             drawPillButton(c, r, tabNames[i], active ? ui::accent : ui::surface, active ? ui::ink : ui::white);
@@ -117,6 +117,7 @@ public:
         case 2: drawI2cTab(c, st); break;
         case 3: drawLedTab(c, st); break;
         case 4: drawUartTab(c, st); break;
+        case 5: drawBench(c); break;
         }
 
         if (!errorMsg_.isEmpty()) {
@@ -170,7 +171,7 @@ public:
             setError("");
             return true;
         }
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 6; ++i) {
             if (inRect(tabRect(i), x, y)) {
                 tab_ = i;
                 svc.sampleAllInputs();
@@ -184,6 +185,20 @@ public:
         case 2: return tapI2cTab(x, y);
         case 3: return tapLedTab(x, y);
         case 4: return tapUartTab(x, y);
+        case 5:
+            if(inRect({90,132,286,38},x,y)) benchMode_=(benchMode_+1)%5;
+            else if(inRect({74,178,54,38},x,y)) selectedPin_=(selectedPin_+gpio_lab::kPins.size()-1)%gpio_lab::kPins.size();
+            else if(inRect({338,178,54,38},x,y)) selectedPin_=(selectedPin_+1)%gpio_lab::kPins.size();
+            else if(inRect({90,230,138,40},x,y)) {
+                if(benchMode_==0) benchAnode_=!benchAnode_;
+                else if(benchMode_==1||benchMode_==2) benchRef_=(benchRef_+1)%3;
+                else if(benchMode_==3) benchSensor_=(benchSensor_+1)%7;
+                else benchIr(true);
+            } else if(inRect({240,230,136,40},x,y)) {
+                if(benchMode_==0) benchColor_=(benchColor_+1)%6;
+                else if(benchMode_==4) benchIr(false);
+            } else if(inRect({105,286,256,46},x,y)) runBench();
+            return true;
         }
         return false;
     }
@@ -195,8 +210,66 @@ private:
     static constexpr ui::Rect rBotBg_{190, 378, 86, 30};
     static constexpr ui::Rect rBotOff_{282, 378, 86, 30};
 
-    static ui::Rect tabRect(int i) { return {76 + i * 63, 92, 60, 30}; }
+    static ui::Rect tabRect(int i) { return {76 + i * 53, 92, 50, 30}; }
 
+    int benchMode_=0,benchRef_=0,benchSensor_=0,benchColor_=0;
+    bool benchAnode_=false;
+    const char* benchSensors_[7]={"sht3x","aht20","bh1750","dht11","dht22","analog","digital"};
+    void benchSend(JsonObject request) {
+        JsonDocument response;String error;
+        gpio_hw::service().benchCommand(request,response.to<JsonObject>(),error);setError(error);
+    }
+    void benchIr(bool listen) {
+        JsonDocument request;request["action"]=listen?"ir_listen":"ir_stop";
+        request["pin"]=gpio_lab::kPins[selectedPin_].gpio;benchSend(request.as<JsonObject>());
+    }
+    void runBench() {
+        JsonDocument request;
+        request["pin"]=gpio_lab::kPins[selectedPin_].gpio;
+        if(benchMode_==0) {
+            request["action"]="rgb";request["common_anode"]=benchAnode_;
+            const char* names[]={"r_pin","g_pin","b_pin"};const char* values[]={"r","g","b"};
+            const uint8_t colors[6][3]={{255,0,0},{0,255,0},{0,0,255},{255,255,255},{128,0,128},{0,0,0}};
+            for(int i=0;i<3;++i) {request[names[i]]=gpio_lab::kPins[(selectedPin_+i)%gpio_lab::kPins.size()].gpio;request[values[i]]=colors[benchColor_][i];}
+        } else if(benchMode_==1||benchMode_==2) {
+            request["action"]="meter";request["mode"]=benchMode_==1?"resistance":"diode";
+            request["reference_ohms"]=benchRef_==0?1000:benchRef_==1?10000:100000;request["supply_mv"]=3300;
+        } else if(benchMode_==3) {
+            request["action"]="sensor";request["sensor"]=benchSensors_[benchSensor_];
+            request["address"]=benchSensor_==0?0x44:benchSensor_==1?0x38:0x23;
+        } else {
+            JsonDocument status;gpio_hw::service().benchStatus(status.to<JsonObject>());
+            if(status["ir"]["overflow"].as<bool>()) {setError("IR capture overflow");return;}
+            request["action"]="ir_raw";request["raw_us"].set(status["ir"]["raw_us"]);request["khz"]=38;
+            request["pin"]=gpio_lab::kPins[(selectedPin_+1)%gpio_lab::kPins.size()].gpio;
+        }
+        benchSend(request.as<JsonObject>());
+    }
+    void drawBench(M5Canvas& c) {
+        const char* names[]={"RGB 4-pin","Resistance","Diode","Sensor","Infrared"};
+        drawPillButton(c,{90,132,286,38},names[benchMode_],ui::surface,kCyan);
+        drawPillButton(c,{74,178,54,38},"<",ui::surface,ui::white);
+        drawPillButton(c,{338,178,54,38},">",ui::surface,ui::white);
+        String pin="G"+String(gpio_lab::kPins[selectedPin_].gpio);
+        if(benchMode_==0) pin="RGB "+pin+"/"+String(gpio_lab::kPins[(selectedPin_+1)%gpio_lab::kPins.size()].gpio)+"/"+String(gpio_lab::kPins[(selectedPin_+2)%gpio_lab::kPins.size()].gpio);
+        if(benchMode_==4) pin="RX "+pin+" TX "+String(gpio_lab::kPins[(selectedPin_+1)%gpio_lab::kPins.size()].gpio);
+        ui::label(c,pin,233,196,ui::Font::Body,ui::white,ui::black,205);
+        const String option=benchMode_==0?(benchAnode_?"Anode +3.3V":"Cathode GND"):benchMode_==3?benchSensors_[benchSensor_]:benchMode_==4?"LISTEN":benchRef_==0?"Rref 1k":benchRef_==1?"Rref 10k":"Rref 100k";
+        drawPillButton(c,{90,230,138,40},option,ui::surface,ui::white);
+        const char* colors[]={"RED","GREEN","BLUE","WHITE","PURPLE","OFF"};
+        drawPillButton(c,{240,230,136,40},benchMode_==0?colors[benchColor_]:benchMode_==4?"STOP RX":"3.3V circuit",ui::surface,ui::white);
+        drawPillButton(c,{105,286,256,46},benchMode_==0?"APPLY RGB":benchMode_==4?"REPLAY RAW 38kHz":"READ ONCE",ui::accent,ui::ink);
+        JsonDocument status;gpio_hw::service().benchStatus(status.to<JsonObject>());
+        String line;
+        auto result=status["result"];
+        if(benchMode_==4) line=status["ir"]["hex"].as<String>();
+        else if(!result["temperature_c"].isNull()) line=String(result["temperature_c"].as<float>(),1)+" C  "+String(result["humidity_percent"].as<float>(),1)+" %";
+        else if(!result["lux"].isNull()) line=String(result["lux"].as<float>(),1)+" lux";
+        else if(!result["ohms"].isNull()) line=String(result["ohms"].as<float>(),1)+" ohm";
+        else if(!result["mv"].isNull()) line=String(result["mv"].as<float>(),0)+" mV "+result["status"].as<String>();
+        else if(!result["level"].isNull()) line=result["level"].as<bool>()?"HIGH":"LOW";
+        ui::label(c,line,233,353,ui::Font::Small,ui::muted,ui::black,290);
+    }
     int tab_ = 0;
     size_t selectedPin_ = 0;
     size_t i2cPage_ = 0;
@@ -400,6 +473,7 @@ private:
     }
 
     void handleDirectional(int dir) {
+        if(tab_==5) {selectedPin_=(int(selectedPin_)+int(gpio_lab::kPins.size())+dir)%gpio_lab::kPins.size();return;}
         auto& svc = gpio_hw::service();
         if (tab_ == 0) {
             selectedPin_ = (selectedPin_ + gpio_lab::kPins.size() + size_t(dir >= 0 ? 1 : -1)) % gpio_lab::kPins.size();
@@ -418,6 +492,7 @@ private:
     }
 
     void handleButtonSelect() {
+        if(tab_==5) {runBench();return;}
         auto& svc = gpio_hw::service();
         const auto& meta = gpio_lab::kPins[selectedPin_];
         const auto& pin = svc.state().pins[selectedPin_];

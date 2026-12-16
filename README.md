@@ -76,6 +76,10 @@ For development builds, the locally debug-signed APK is `android/app/build/outpu
 
 On the M5, open **System → Phone**, enable pairing and enter the displayed code in Android's pairing dialog. Then use **Pages**, **Badge**, **Tools** and **Settings** in the companion.
 
+## Test-board development
+
+The `feature/gpio-buzzer` branch expands **GPIO → TEST** on the watch and **Tools → GPIO** on Android: common-anode/cathode RGB LEDs, external-fixture resistance/diode measurements, named light/temperature/humidity sensor drivers and IR receive/transmit. It also includes the buzzer and on-screen power menu. These additions require matching firmware/app builds and external hardware verification; they are not in the published v0.1.0 binaries. See [wiring, supported sensors and limitations](docs/TEST-BOARD.md).
+
 ## Built with
 
 ESP32-S3 / Arduino-ESP32 **3.3.7** through pinned PIOArduino **55.03.37**, M5Unified **0.2.27**, M5GFX **0.2.34** and ArduinoJson **7.4.2**. The companion uses **Kotlin, Jetpack Compose, Android SDK 35 and JDK 21**, with Android **9+** support. Native pages use M5GFX; the pinned upstream tree retains its LVGL dependency. Exact build configuration and source commit accompany the release in `BUILD-INFO.json`.

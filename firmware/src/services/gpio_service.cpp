@@ -18,6 +18,7 @@ void GpioService::begin() {
 }
 
 void GpioService::detachPinPeripherals(uint8_t gpio) {
+    benchReleasePin(gpio);
     const int idx = gpio_lab::pinIndex(gpio);
     if (idx >= 0 && ledcAttached_[size_t(idx)]) {
         ledcDetach(gpio);
@@ -208,6 +209,7 @@ bool GpioService::isPinBusyForScope(size_t idx) const {
     return mode == gpio_lab::PinMode::Output ||
            mode == gpio_lab::PinMode::Pwm ||
            mode == gpio_lab::PinMode::Servo ||
+           irPin_ == int(gpio) ||
            rmtPin_ == int(gpio) ||
            (state_.uart.active && (state_.uart.txPin == gpio || state_.uart.rxPin == gpio));
 }
@@ -385,6 +387,7 @@ bool GpioService::sendUart(const String& text, String& error) {
 }
 
 void GpioService::safeOffAll() {
+    stopRgb();stopIr();
     stopNeoPixel();
     stopUart();
     for (size_t i = 0; i < gpio_lab::kPins.size(); ++i) {
@@ -443,10 +446,12 @@ bool GpioService::tick(uint32_t now) {
             changed = true;
         }
     }
+    changed=benchTick() || changed;
     return changed;
 }
 
 void GpioService::statusJson(JsonObject out) const {
+    benchStatus(out["bench"].to<JsonObject>());
     out["ext5v"] = state_.ext5v;
     out["keep_active"] = state_.keepActive;
     out["active"] = state_.hasActiveHardware();
@@ -509,6 +514,7 @@ void GpioService::statusJson(JsonObject out) const {
 }
 
 bool GpioService::command(const String& op, JsonObjectConst input, JsonObject out, String& error) {
+    if(op=="gpio.bench") { benchCommand(input,out,error);return true; }
     if (op == "gpio.get") {
         sampleAllInputs();
         statusJson(out);

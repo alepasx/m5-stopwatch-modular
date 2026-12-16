@@ -9,6 +9,9 @@ Original contributions to M5 StopWatch Modular are MIT licensed. Imported StopWa
 | LVGL | 9.2.2 | MIT |
 | M5Unified / M5GFX | 0.2.27 / 0.2.34 | MIT plus upstream file notices |
 | ArduinoJson | 7.4.2 | MIT |
+| Arduino-IRremote | 4.5.0 | MIT, see licenses/IRremote.txt |
+| Adafruit DHT | 1.4.6 | MIT, see licenses/Adafruit-DHT.txt |
+| Adafruit Unified Sensor | 1.1.15 | Apache-2.0, see licenses/Adafruit-Unified-Sensor.txt |
 | AndroidX / Jetpack Compose | pinned in Gradle | Apache-2.0 |
 | Kotlin / coroutines | 2.1.20 / 1.10.1 | Apache-2.0 |
 | OkHttp | 4.12.0 | Apache-2.0 |

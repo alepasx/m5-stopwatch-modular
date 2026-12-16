@@ -177,6 +177,8 @@ void activeHardwareState() {
     st.pins[1].mode = PinMode::Adc; assert(!st.hasActiveHardware());
     st.neo.effect = NeoEffect::Solid; assert(st.hasActiveHardware());
     st.neo.effect = NeoEffect::Off; assert(!st.hasActiveHardware());
+    st.irListening = true; assert(st.hasActiveHardware());
+    st.irListening = false; assert(!st.hasActiveHardware());
     st.uart.active = true; assert(st.hasActiveHardware());
 }
 

@@ -383,9 +383,10 @@ struct State {
     UartMonitor uart;
     bool ext5v = false;
     bool keepActive = false;
+    bool irListening = false;
 
     bool hasActiveHardware() const {
-        if (ext5v || neo.effect != NeoEffect::Off || uart.active) return true;
+        if (irListening || ext5v || neo.effect != NeoEffect::Off || uart.active) return true;
         for (const auto& pin : pins) {
             if ((pin.mode == PinMode::Output && pin.outputLevel) ||
                 pin.mode == PinMode::Pwm ||
