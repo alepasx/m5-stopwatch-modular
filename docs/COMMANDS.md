@@ -1,10 +1,12 @@
 # Installation, build and release commands
 
-Target: **M5Stack StopWatch C152 only**, 16 MiB flash / 8 MiB PSRAM. Release: **0.1.0**. Android: **9+**, version code **4**.
+Target: **M5Stack StopWatch C152 only**, 16 MiB flash / 8 MiB PSRAM. Release: **0.2.0-beta.1**. Android: **9+**, version code **4**.
 
 ## Download and install the Android app
 
-Open [v0.1.0 on GitHub](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.1.0), expand **Assets**, and download `m5-stopwatch-modular-0.1.0.apk`. If the repository is private, sign into GitHub first. Open the APK on your phone and allow installation from your browser when Android asks.
+Open [v0.2.0-beta.1 on GitHub](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.2.0-beta.1), expand **Assets**, and download `m5-stopwatch-modular-0.2.0-beta.1.apk`. If the repository is private, sign into GitHub first. Open the APK on your phone and allow installation from your browser when Android asks.
+
+Official signed v0.1.0 users can update this APK without uninstalling; the release certificate is unchanged.
 
 This APK is **signed with the project's private release certificate**, not unsigned and not the earlier Android debug certificate. `APK-CERTIFICATE.txt` provides the public certificate fingerprint. It is a non-debuggable release build distributed for direct installation; it is not a Play Store package.
 
@@ -35,7 +37,7 @@ Store that backup privately; it can contain credentials. `backups/` is ignored i
 After backing up, use the factory image:
 
 ```sh
-.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-0.1.0-factory.bin
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-0.2.0-beta.1-factory.bin
 ```
 
 The factory image installs this project's partition table and overwrites the configuration region. It is for a first installation, not an ordinary update. LittleFS initializes on its first successful boot; the Microclick sound pack installs automatically.
@@ -45,7 +47,7 @@ The factory image installs this project's partition table and overwrites the con
 For USB-installed Modular firmware using the matching partition table and app0:
 
 ```sh
-.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-0.1.0-firmware.bin
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-0.2.0-beta.1-firmware.bin
 ```
 
 This writes the application without erasing NVS or LittleFS. If another OTA tool has switched the active application slot, use the matching active slot instead. Companion OTA updating is not provided. Do not use the factory image, `erase-flash`, or `uploadfs` for an ordinary update.
@@ -149,7 +151,7 @@ Set `JAVA_HOME` to your JDK 21 installation, put its `bin` directory on `PATH`, 
 Artifacts are written to ignored `dist/`. Review [validation status](STATUS.md); automated checks do not replace physical tests. Commit only source/docs, then push the current branch using `python3 tools/publish.py` (reads `GITHUB_TOKEN` from ignored `.env`). For a new release, use authenticated GitHub CLI:
 
 ```sh
-gh release create v0.1.0 --target release/0.1.0 --latest --title 'M5 StopWatch Modular v0.1.0' --notes-file docs/RELEASE-0.1.0.md dist/m5-stopwatch-modular-0.1.0.apk dist/m5-stopwatch-modular-0.1.0-firmware.bin dist/m5-stopwatch-modular-0.1.0-factory.bin dist/bootloader.bin dist/partitions.bin dist/boot_app0.bin dist/SHA256SUMS dist/INSTALL.txt dist/BUILD-INFO.json dist/APK-CERTIFICATE.txt
+gh release create v0.2.0-beta.1 --target feature/gpio-buzzer --prerelease --latest=false --title 'M5 StopWatch Modular v0.2.0-beta.1' --notes-file docs/RELEASE-0.2.0-beta.1.md dist/m5-stopwatch-modular-0.2.0-beta.1.apk dist/m5-stopwatch-modular-0.2.0-beta.1-firmware.bin dist/m5-stopwatch-modular-0.2.0-beta.1-factory.bin dist/bootloader.bin dist/partitions.bin dist/boot_app0.bin dist/SHA256SUMS dist/INSTALL.txt dist/BUILD-INFO.json dist/APK-CERTIFICATE.txt dist/THIRD-PARTY-NOTICES.txt
 ```
 
 Bump the firmware version and Android version name together for later releases, and increase the Android version code. Never publish `.env`, private signing keys, device backups or user content.

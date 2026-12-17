@@ -10,11 +10,13 @@
 
 M5 StopWatch Modular is community firmware for the **M5Stack StopWatch C152**, paired with a native **Android 9+** companion. It brings a UserDemo-inspired launcher to the services from StopWatch, with independent native pages, editable layouts and a portfolio badge you can update from your phone.
 
+**This branch is v0.2.0-beta.1**, a test prerelease; v0.1.0 remains the latest stable release.
+
 **Version 0.1.0** is the first stable release, with known limitations: battery percentage is a voltage-based estimate and battery life has not been measured. Key/FIDO is excluded from normal firmware and remains LAB-only. See [validation status](docs/STATUS.md) for physical checks still pending. The illustration above is a design preview; this is not an official M5Stack product.
 
 ## Install in a few steps
 
-1. Download the APK and firmware from [release v0.1.0](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.1.0), under **Assets**. Sign into GitHub if the repository is private.
+1. Download the APK and firmware from [release v0.2.0-beta.1](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.2.0-beta.1), under **Assets**. Sign into GitHub if the repository is private.
 2. **Back up the M5 before your first installation.** With Python and a USB data cable, install esptool, then flash the downloaded image:
 
 ```sh
@@ -23,18 +25,18 @@ python3 -m venv .venv
 mkdir -p backups
 .venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 read-flash 0 0x1000000 backups/original-flash.bin
 # First installation from another firmware ONLY:
-.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-0.1.0-factory.bin
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-0.2.0-beta.1-factory.bin
 ```
 
 For an **existing Modular installation** using the matching partition table and app0, update with the firmware-only file instead; this preserves NVS and LittleFS:
 
 ```sh
-.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-0.1.0-firmware.bin
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-0.2.0-beta.1-firmware.bin
 ```
 
 Replace the port with your own. On Windows use `.venv\Scripts\python.exe`. If reset/connection fails, see the [1200-baud download and reboot commands](docs/COMMANDS.md#usb-download-mode-quirk-and-reboot). Do not use the factory image for an ordinary update. Storage and the sound pack initialize automatically on first boot.
 
-3. On Android 9+, download **`m5-stopwatch-modular-0.1.0.apk`**, open it, and allow installation from your browser. This is a **signed, non-debuggable release APK**. Its private release key is kept outside Git; the public certificate fingerprint is attached to the release. Switching from the previous debug APK requires exporting app data and uninstalling the old app first; later official release APKs can update normally.
+3. On Android 9+, download **`m5-stopwatch-modular-0.2.0-beta.1.apk`**, open it, and allow installation from your browser. This is a **signed, non-debuggable release APK**. Its private release key is kept outside Git; the public certificate fingerprint is attached to the release. Switching from the previous debug APK requires exporting app data and uninstalling the old app first; later official release APKs can update normally.
 4. Open **System → Phone** on the watch, enable pairing, then connect from the app and enter the displayed code.
 
 Full commands, recovery, signing, source builds and publishing are in [COMMANDS.md](docs/COMMANDS.md); the release also includes `INSTALL.txt`, `BUILD-INFO.json` and `SHA256SUMS`.
@@ -76,7 +78,9 @@ For development builds, the locally debug-signed APK is `android/app/build/outpu
 
 On the M5, open **System → Phone**, enable pairing and enter the displayed code in Android's pairing dialog. Then use **Pages**, **Badge**, **Tools** and **Settings** in the companion.
 
-## Test-board development
+## v0.2.0 beta test build
+
+Download the signed APK and matching firmware from [v0.2.0-beta.1](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.2.0-beta.1). This beta is separate from stable v0.1.0.
 
 The `feature/gpio-buzzer` branch expands **GPIO → TEST** on the watch and **Tools → GPIO** on Android: common-anode/cathode RGB LEDs, external-fixture resistance/diode measurements, named light/temperature/humidity sensor drivers and IR receive/transmit. It also includes the buzzer and on-screen power menu. These additions require matching firmware/app builds and external hardware verification; they are not in the published v0.1.0 binaries. See [wiring, supported sensors and limitations](docs/TEST-BOARD.md). The branch also adds an IMU level/acceleration view and power/RAM diagnostics; [the firmware audit](docs/FIRMWARE-AUDIT.md) lists fixes, calibration, test results and outstanding hardware measurements.
 

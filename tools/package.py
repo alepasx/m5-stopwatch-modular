@@ -79,6 +79,10 @@ info = {
 }
 (output/'BUILD-INFO.json').write_text(json.dumps(info, indent=2)+'\n')
 files['BUILD-INFO.json'] = output/'BUILD-INFO.json'
+notice_paths = [root/'LICENSE', root/'firmware/LICENSE', root/'docs/THIRD_PARTY.md', root/'firmware/docs/THIRD_PARTY.md', *sorted((root/'docs/licenses').glob('*.txt'))]
+(output/'THIRD-PARTY-NOTICES.txt').write_text('\n\n'.join('=== '+str(path.relative_to(root))+' ===\n'+path.read_text() for path in notice_paths if path.is_file()))
+files['THIRD-PARTY-NOTICES.txt'] = output/'THIRD-PARTY-NOTICES.txt'
+
 (output/'INSTALL.txt').write_text(f'''M5 StopWatch Modular {version}
 
 Target: M5Stack StopWatch C152, 16 MiB flash. Android 9+.

@@ -1,5 +1,7 @@
 # Beta status
 
+Current test prerelease: **0.2.0-beta.1** (`feature/gpio-buzzer`), Android version code **5**. Includes the expanded test board, buzzer/power menu, IMU level/acceleration and resource-audit fixes. See [release notes](RELEASE-0.2.0-beta.1.md), [wiring](TEST-BOARD.md), and [audit](FIRMWARE-AUDIT.md). Physical validation and the two legacy documentation/render-test repairs remain pending. v0.1.0 remains the latest stable release; the sections below retain its historical status.
+
 Version: **0.1.0**, first stable release. Source: `release/0.1.0`, promoted to `main`. Scope: C152 firmware, Android 9+ companion, configurable portfolio badge and the inherited StopWatch integrations.
 
 ## GPIO test branch — 16 December 2026
