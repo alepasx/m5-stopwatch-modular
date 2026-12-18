@@ -1,12 +1,7 @@
-#include "i18n.h"
+// Render the current production Home, without extracting obsolete main.cpp settings.
 #include "scene_view.h"
-#include "ui_sounds.h"
-#include "light_control.h"
-#include "policy.h"
-#include <ctime>
 #include <filesystem>
 #include <fstream>
-#include <functional>
 #include "scene_widths.inc"
 
 namespace ui {
@@ -26,102 +21,54 @@ void dots(M5Canvas& c,int selected,int count,int y,uint32_t active,uint32_t inac
 }
 }
 
-std::ofstream output;
-M5Canvas canvas(output);
-struct {
-    int brightness=192,volume=140,vibration=128,screenTimeout=30,soundPack=1,colorTheme=0,noteVolume=120;
-    bool doNotDisturb=false,favoritesMqtt=true;
-    int favoriteCount=1;
-    struct Favorite { String label="Camera da letto",entity="light.camera"; };
-    std::array<Favorite,8> favorites{};
-} settings;
-int setting=0,settingPreview=-1,systemItem=0,batteryLevel=82;
-bool charging=false;
-constexpr int WL_CONNECTED=1;
-struct { int status() { return WL_CONNECTED; } } WiFi;
-struct { bool relayReady() { return false; } } companion;
-uint32_t surfaceColor=ui::black,foregroundColor=ui::white;
-size_t favorite=0;int casaHoldProgress=0;
-std::array<String,8> states{"on"},units{};
-std::array<int,8> lightLevels{62};
-bool fresh=true;
-bool favoriteFresh() { return fresh; }
-bool favoriteCanDim() { return fresh; }
-struct { bool pending(size_t) { return false; } } homeCommand;
-struct { bool linked=true;bool connected() { return linked; } bool busy() { return false; } bool available() { return linked; } } mqtt,home;
-void text(const String& value,int y,uint32_t color,int size) { ui::label(canvas,value,233,y,size==2?ui::Font::Body:ui::Font::Small,color,surfaceColor,310); }
-casa::LightLevel lightDraft;String lightEntity="light.camera";size_t lightFavorite=0;
-// Only the numeric Arduino String constructor is used by these extracted views.
-#define String(value) std::to_string(value)
-#include "scene_settings.inc"
-#undef String
-
 int main(int argc,char** argv) {
     if(argc<2 || argc>3) return 1;
-    i18n::italian = argc==3 && std::string(argv[2])=="it";
+    i18n::italian=argc==3 && std::string(argv[2])=="it";
     const std::filesystem::path root=argv[1];std::filesystem::create_directories(root);
-    const auto frame=[&](const String& name,const std::function<void()>& draw) {
-        output.open(root/(name+".jsonl"));draw();output.close();
+    std::ofstream manifest(root/"manifest.jsonl");
+    scene_ui::HomeLive live;
+    std::snprintf(live.timeText,sizeof(live.timeText),"12:34");
+    live.battery=63;live.ble=true;
+    live.stopwatchRunning=true;live.stopwatchMs=72000;
+    live.timerRunning=true;live.timerRemainingMs=300000;
+    live.focusRunning=true;live.focusRemainingMs=120000;
+    live.armedAlarms=2;live.noteCount=3;
+    live.mediaPlaying=true;live.mediaTitle="Example track";
+    live.gpioActive=true;
+    ui::HomeMenu menu;
+    const auto frame=[&](const std::string& name,unsigned age) {
+        std::ofstream output(root/(name+".jsonl"));M5Canvas canvas(output);
+        scene_ui::home(canvas,menu,live,age);
+        manifest<<"["<<std::quoted(name)<<','<<int(menu.layout)<<','<<age<<','
+                <<std::quoted(i18n::text(launcher::names[menu.app()]))<<",[";
+        for(int i=0;i<menu.count();++i) {
+            if(i) manifest<<',';
+            manifest<<std::quoted(i18n::text(launcher::names[menu.appAt(i)]));
+        }
+        manifest<<"]]\n";
     };
-    for(int space=0;space<3;++space) {
-        ui::HomeMenu menu;menu.space=space;
+    for(int layout=0;layout<4;++layout) {
+        menu=ui::HomeMenu{};menu.layout=ui::HomeLayout(layout);
+        // Every selected module, including wraparound neighbors, at both animation
+        // endpoints and mid-settle. Covers navigation in either direction.
         for(int selected=0;selected<menu.count();++selected) {
             menu.selected=selected;
-            frame("scene-"+std::to_string(space)+"-"+std::to_string(selected),[&] { scene_ui::home(canvas,menu,180);drawStatus(); });
+            for(unsigned age:{0u,90u,180u})
+                frame("home-"+std::to_string(layout)+"-"+std::to_string(selected)+"-"+std::to_string(age),age);
         }
-    }
-    for(int group=0;group<3;++group) for(int direction:{-1,1}) {
-        ui::HomeMenu swipe;swipe.space=group;swipe.nextApp(direction);
-        for(int age:{0,90,179,180,220}) {
-            frame("home-swipe-"+std::to_string(group)+"-"+std::to_string(direction)+"-"+std::to_string(age),[&] { scene_ui::home(canvas,swipe,age);drawStatus(); });
+        // Sparse grids and single/empty recovery catalogs must remain drawable.
+        for(size_t count=0;count<=6;++count) {
+            menu.configure(launcher::defaultOrder,count);
+            frame("home-count-"+std::to_string(layout)+"-"+std::to_string(count),180);
         }
+        std::array<int,launcher::appCount> custom=launcher::defaultOrder;
+        custom[0]=launcher::index("gpio");custom[1]=launcher::systemIndex;
+        menu.configure(custom,2);menu.selected=0;
+        frame("home-custom-"+std::to_string(layout),180);
     }
-    ui::HomeMenu custom;std::array<int,launcher::appCount> order{7};custom.configure(order,1);
-    frame("home-only-system",[&] { scene_ui::home(canvas,custom,180);drawStatus(); });
-    frame("system",[] { drawSystem(); });
-    systemItem=2;frame("system-2",[] { drawSystem(); });
-    frame("settings",[] { drawSettingsMenu(); });
-    for(int section=0;section<3;++section) {
-        setting=ui::settingsItems[section][0];
-        frame("settings-section-"+std::to_string(section),[] { drawSettingsSection(); });
+    menu=ui::HomeMenu{};
+    for(int style=0;style<3;++style) {
+        live.statusStyle=ui::StatusStyle(style);live.dnd=true;live.charging=style==1;
+        frame("home-status-"+std::to_string(style),180);
     }
-    setting=2;frame("settings-audio-2",[] { drawSettingsSection(); });
-    for(setting=0;setting<7;++setting) frame("slider-"+std::to_string(setting),[] { drawSettings(); });
-    ui::HomeMenu menu;charging=true;
-    frame("charging",[&] { scene_ui::home(canvas,menu,180);drawStatus();scene_ui::notice(canvas,i18n::text("In carica"),std::string("82")+i18n::text("% · USB collegata"),ui::Icon::Charging); });
-    frame("notice",[&] { scene_ui::home(canvas,menu,180);drawStatus();scene_ui::notice(canvas,"Configurazione","salvata",ui::Icon::Activity); });
-    for(int theme=0;theme<6;++theme) {
-        ui::accent=ui::themes[theme].accent;ui::navigation=ui::themes[theme].navigation;
-        ui::focus=ui::themes[theme].focus;surfaceColor=ui::focus;foregroundColor=ui::ink;
-        ui::selectionSurface=ui::themes[theme].selectionSurface;
-        frame("notice-theme-"+std::to_string(theme),[&] {
-            canvas.fillRect(0,0,466,466,ui::themes[theme].focus);drawStatus();
-            scene_ui::notice(canvas,"Stato aggiornato","Camera da letto",ui::Icon::Check);
-        });
-    }
-    surfaceColor=ui::black;foregroundColor=ui::white;
-    for(int theme=1;theme<6;++theme) {
-        ui::accent=ui::themes[theme].accent;ui::navigation=ui::themes[theme].navigation;
-        ui::selectionSurface=ui::themes[theme].selectionSurface;
-        frame("scene-theme-"+std::to_string(theme),[&] { scene_ui::home(canvas,menu,180);drawStatus(); });
-        if(theme==1) {
-            menu.space=2;
-            frame("scene-buttons-tools",[&] { scene_ui::home(canvas,menu,180);drawStatus(); });
-            menu.space=1;
-        }
-    }
-    ui::accent=ui::themes[2].accent;ui::navigation=ui::themes[2].navigation;
-    surfaceColor=ui::focus;foregroundColor=ui::ink;
-    frame("casa-light",[] { canvas.fillRect(0,0,466,466,surfaceColor);drawCasa(); });
-    fresh=false;mqtt.linked=false;
-    frame("casa-cached-offline",[] { canvas.fillRect(0,0,466,466,surfaceColor);drawCasa(); });
-    fresh=true;mqtt.linked=true;
-    casaHoldProgress=50;frame("casa-light-hold",[] { canvas.fillRect(0,0,466,466,surfaceColor);drawCasa(); });
-    casaHoldProgress=0;states[0]="off";surfaceColor=ui::black;foregroundColor=ui::white;
-    frame("casa-light-off",[] { canvas.fillRect(0,0,466,466,surfaceColor);drawCasa(); });
-    for(int level:{0,62,100}) {
-        lightDraft.begin(level);
-        frame("light-"+std::to_string(level),[] { drawStatus();drawLight(); });
-    }
-
 }

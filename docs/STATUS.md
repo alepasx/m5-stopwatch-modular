@@ -1,8 +1,18 @@
-# Beta status
+# Validation status
 
-Current test prerelease: **0.2.0-beta.1** (`feature/gpio-buzzer`), Android version code **5**. Includes the expanded test board, buzzer/power menu, IMU level/acceleration and resource-audit fixes. See [release notes](RELEASE-0.2.0-beta.1.md), [wiring](TEST-BOARD.md), and [audit](FIRMWARE-AUDIT.md). Physical validation and the two legacy documentation/render-test repairs remain pending. v0.1.0 remains the latest stable release; the sections below retain its historical status.
+Current stable release: **1.0.0**, Android version code **6**. Includes all normal v0.1.0 features and the expanded electronics workbench, buzzer/power menu, IMU level/acceleration and resource-audit fixes from v0.2.0-beta.1. See [release notes](RELEASE-1.0.0.md), [wiring](TEST-BOARD.md), [audit](FIRMWARE-AUDIT.md) and [next priorities](ROADMAP.md).
 
-Version: **0.1.0**, first stable release. Source: `release/0.1.0`, promoted to `main`. Scope: C152 firmware, Android 9+ companion, configurable portfolio badge and the inherited StopWatch integrations.
+## v1.0.0 verification — 18 December 2026
+
+- Full, minimal and LAB firmware builds pass. Full firmware reports approximately 30.1% static RAM and 65.6% of the 4 MiB app slot; these are build figures, not runtime heap or measured battery consumption.
+- Portable C++ models and normal/minimal/LAB catalog checks pass with address/undefined-behavior sanitizers. All **19 Python firmware regression scripts** pass and are now included in the main verifier/CI entry point.
+- The two beta failures were repaired: imported documentation links now resolve; the desktop Home renderer targets the current production scene API and Arduino String operations. Its 227 frames cover four layouts, all sixteen normal modules, animation endpoints/midpoint, sparse/custom catalogs, live badges and status styles. Host arc rendering exercises the allocation-failure text fallback; rotated sprite rendering still needs device verification.
+- Android **17 tests**, zero failures/skips; debug/release lint and assembly, signed/non-debuggable APK verification, badge/QR interoperability and 16 KiB native alignment pass. Lint advisory warnings remain.
+- APK uses the same private release certificate as official v0.1.0 and v0.2.0-beta.1. Release files include public certificate, source/build metadata, installation commands and SHA-256 checksums.
+- No new hardware flash or physical electrical/radio/audio/power measurement was performed for this release. Stable is the distribution channel, not certification of every optional fixture/integration. Battery percentage remains approximate. Key/FIDO stays LAB-only.
+- Direct Bluetooth Slide uses JustWorks pairing and does not enforce encryption before key delivery. Do not use it to enter secrets. Companion BLE uses a separate authenticated policy.
+
+The sections below preserve earlier validation history; their version-specific numbers and completion claims are not a new v1 hardware test run.
 
 ## GPIO test branch — 16 December 2026
 

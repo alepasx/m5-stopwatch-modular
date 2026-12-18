@@ -1,6 +1,6 @@
 # Installation and updates
 
-[Italiano](SETUP.it.md) · [Home](../README.md)
+[Italiano](SETUP.it.md) · [Home](../../README.md)
 
 ## Requirements
 
@@ -52,7 +52,7 @@ Follow the upload command printed by the script. Wait for `[audio-store] pronto=
 
 ## Configure your own device
 
-1. Install and pair [Companion](../ios/README.md). On StopWatch open System → iPhone, then press B for the pairing code. The window lasts 90 seconds.
+1. Install and pair [Companion](../../README.md). On StopWatch open System → Phone, then press B for the pairing code. The window lasts 90 seconds.
 2. In Companion Settings → Language and time zone, select English or Italian and one of the time zones reported by the firmware. New devices use UTC; existing configurations migrate to Europe/Rome. Listed DST rules apply automatically; the list is not a full IANA time-zone database.
 3. Configure 2.4 GHz Wi-Fi. Alternatively open System → Wi-Fi browser on StopWatch, join the temporary network using its QR code and open the local page. Use username `stopwatch` and the random password shown on the display. The portal also exposes language and time zone.
 4. Choose transcription language in Companion Settings. English (US/UK) and Italian require a supported on-device Apple Speech model. Missing permission/model leaves the recording intact.

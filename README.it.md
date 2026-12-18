@@ -2,15 +2,13 @@
 
 [English](README.md)
 
-<p align="center"><img src="assets/hero.svg" alt="M5 StopWatch Modular" width="100%"></p>
+<p align="center"><img src="assets/hero.png" alt="M5 StopWatch Modular" width="100%"></p>
 
-Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**. **v0.1.0** è la prima release stabile, con limiti dichiarati: percentuale batteria approssimativa, autonomia non misurata e Key/FIDO esclusa dalla build normale (solo LAB). Le verifiche fisiche ancora necessarie sono elencate in [Status](docs/STATUS.md).
-
-Questa versione è **v0.2.0-beta.1**, una prerelease di test; v0.1.0 resta la release stabile.
+Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**. **v1.0.0** porta launcher modulare, app e banco elettronico nel canale stabile. La batteria resta una stima da tensione, l'autonomia non è misurata e Key/FIDO è esclusa dalla build normale (solo LAB). Le prove fisiche ancora necessarie sono elencate in [Status](docs/STATUS.md). L'immagine cartoon è un'illustrazione, non uno screenshot; il progetto non è un prodotto ufficiale M5Stack.
 
 ## Installazione rapida
 
-Scarica i file da [release v0.2.0-beta.1 → Assets](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.2.0-beta.1). Se la repository è privata, accedi prima a GitHub. Collega l'M5 tramite un cavo USB dati e sostituisci la porta se necessario:
+Scarica i file da [release v1.0.0 → Assets](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v1.0.0). Se la repository è privata, accedi prima a GitHub. Collega l'M5 tramite un cavo USB dati e sostituisci la porta se necessario:
 
 ```sh
 python3 -m venv .venv
@@ -18,18 +16,18 @@ python3 -m venv .venv
 mkdir -p backups
 .venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 read-flash 0 0x1000000 backups/original-flash.bin
 # Solo prima installazione da un altro firmware:
-.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-0.2.0-beta.1-factory.bin
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-1.0.0-factory.bin
 ```
 
 Per aggiornare un'installazione Modular con partizioni corrispondenti e app0, usa invece il solo firmware senza cancellare impostazioni o archivio:
 
 ```sh
-.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-0.2.0-beta.1-firmware.bin
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-1.0.0-firmware.bin
 ```
 
 Su Windows usa `.venv\Scripts\python.exe`. Non usare l'immagine factory per gli aggiornamenti ordinari. Per problemi di reset/connessione, recupero, comandi completi e build consulta [COMMANDS.md](docs/COMMANDS.md). Archivio e suoni si inizializzano al primo avvio.
 
-Sul telefono apri **`m5-stopwatch-modular-0.2.0-beta.1.apk`**: è una **release firmata, non debuggabile**, con chiave privata esclusa da Git. Il certificato pubblico è allegato alla release. Per passare dalla vecchia APK debug devi esportare i dati dell'app, disinstallarla e installare la release; gli aggiornamenti ufficiali successivi manterranno la stessa firma. Poi apri **Sistema → Telefono** sull'M5 e abbina il companion.
+Sul telefono apri **`m5-stopwatch-modular-1.0.0.apk`**: è una **release firmata, non debuggabile**, con chiave privata esclusa da Git. Il certificato pubblico è allegato alla release. Per passare dalla vecchia APK debug devi esportare i dati dell'app, disinstallarla e installare la release; gli aggiornamenti ufficiali successivi manterranno la stessa firma. Poi apri **Sistema → Telefono** sull'M5 e abbina il companion.
 
 ## Realizzato con
 
@@ -65,17 +63,21 @@ cd android
 
 L'APK installabile è `android/app/build/outputs/apk/debug/app-debug.apk`. Sull'M5 apri **Sistema → Telefono**, attiva l'abbinamento e inserisci il codice nella finestra di sistema Android. Dall'app puoi poi gestire pagine, badge, strumenti e impostazioni.
 
-## Build beta v0.2.0
+## Banco elettronico e movimento
 
-Scarica APK firmata e firmware abbinato da [v0.2.0-beta.1](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v0.2.0-beta.1). Questa beta resta separata dalla release stabile v0.1.0.
+La v1 include buzzer, LED RGB a quattro piedini con anodo/catodo comune, misure approssimative di resistenze e diodi con circuito esterno, lettura DHT11/DHT22, SHT3x, AHT20 e BH1750, livelli digitali/analogici e infrarossi. Servono componenti esterni adatti: consulta [collegamenti e limiti](docs/TEST-BOARD.md). Non è un multimetro calibrato né un lettore universale di sensori digitali.
 
-Il branch `feature/gpio-buzzer` estende **GPIO → TEST** sull'M5 e **Tools → GPIO** nell'app: RGB ad anodo/catodo comune, resistenze e diodi con circuito esterno, driver specifici per luce/temperatura/umidità e ricezione/trasmissione IR. Include anche buzzer e menu alimentazione sul display. Sono necessarie build abbinate e verifiche elettriche; queste aggiunte non sono nei binari v0.1.0 pubblicati. [Cablaggio e limiti](docs/TEST-BOARD.md). Include anche livella/accelerazione IMU e diagnostica consumi/RAM: [audit firmware](docs/FIRMWARE-AUDIT.md), con calibrazione, risultati e misure hardware ancora necessarie.
+La pagina IMU offre livella, zero relativo e bias del giroscopio salvati, accelerazione in g/m/s² e una stima senza gravità. Velocità e altitudine affidabili richiedono sorgenti esterne. Scorri dall'alto → **Power** per spegnere lo schermo, riavviare o arrestare con conferma. L'[audit firmware](docs/FIRMWARE-AUDIT.md) descrive risorse, calibrazione e prove mancanti.
+
+Slide Bluetooth usa abbinamento JustWorks e non impone ancora la cifratura prima dell'invio dei tasti: è adatto ai comandi di presentazione, non all'invio di segreti.
 
 ## Personalizzazione e privacy
 
 I moduli inclusi nel firmware si gestiscono dall'app senza ricompilare. Per aggiungere nuovo codice nativo basta un modulo e la sua registrazione: [guida ai moduli](docs/MODULES.md). Timer, sveglie e registrazioni sono servizi indipendenti dalla pagina aperta.
 
 I dati personali di sviluppo restano in `.env`, ignorato da Git. `.env.example` contiene esclusivamente esempi fittizi. Foto, backup, chiavi di firma ed esportazioni restano in percorsi privati. L'app conserva i propri dati nell'archivio privato e protegge le credenziali tramite Keystore. Leggi [Privacy](docs/PRIVACY.md).
+
+Per i prossimi interventi: [priorità dopo la v1](docs/ROADMAP.md), con misure della batteria, sicurezza Slide Bluetooth e prove hardware.
 
 ## Sviluppo
 

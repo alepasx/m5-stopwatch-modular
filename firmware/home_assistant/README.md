@@ -1,6 +1,6 @@
 # Home Assistant and Spotify
 
-[Italiano](README.it.md) · [Project](../README.md)
+[Italiano](README.it.md) · [Project](../../README.md)
 
 These integrations are optional. Use your own Home Assistant installation, MQTT broker and Spotify integration. Never copy credentials into this repository. The blueprint declares Home Assistant 2024.10 as its syntax baseline; current integration behavior still needs testing on the version you use.
 

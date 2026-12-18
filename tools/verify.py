@@ -35,10 +35,8 @@ def main():
         run([binary,fixture])
     run(['python3',firmware/'tools/generate_localizations.py','--check'])
     run(['python3',ROOT/'tools/check_privacy.py'])
-    run(['python3',firmware/'tests/gpio_tone_test.py'])
-    run(['python3',firmware/'tests/power_actions_test.py'])
-    run(['python3',firmware/'tests/bench_resources_test.py'])
-    run(['python3',firmware/'tests/resource_policy_test.py'])
+    for test in sorted((firmware/'tests').glob('*_test.py')):
+        run(['python3',test])
     if args.android or args.release:
         run([ROOT/'android/gradlew','testDebugUnitTest','lintDebug','assembleDebug',*(['lintRelease','assembleRelease'] if args.release else [])],ROOT/'android')
         run(['python3',ROOT/'tools/check_badge_interop.py'])

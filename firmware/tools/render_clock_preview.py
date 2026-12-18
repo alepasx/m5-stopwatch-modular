@@ -16,16 +16,6 @@ source = (root / "src/ui_drawing.cpp").read_text()
 start, end = source.index("void icon("), source.index("void dots(")
 (output / "drawing_primitives.inc").write_text(source[start:end])
 if scene:
-    main = (root / "src/main.cpp").read_text()
-    def function(signature):
-        start = main.index(signature + " {")
-        return main[start:main.index("\n}", start) + 2]
-    constants = "\n".join(line for line in main.splitlines() if line.startswith("const char* setting"))
-    views = "\n".join(function(name) for name in (
-        "void header(const char* title)", "int settingValue()", "void drawStatus()",
-        "void drawSystem()", "String settingSummary(int item)", "void drawSettingsMenu()",
-        "void drawSettingsSection()", "void drawSettings()", "void drawLight()", "void arrows()", "void drawCasa()"))
-    (output / "scene_settings.inc").write_text(constants + "\n" + views.replace('entity.startsWith("light.")', 'entity.rfind("light.",0)==0'))
     font = ImageFont.truetype(str(root / "assets/fonts/InterVariable.ttf"), 18)
     font.set_variation_by_axes([400 if a["name"] == b"Weight" else min(32, a["maximum"]) for a in font.get_variation_axes()])
     (output / "scene_widths.inc").write_text("constexpr int sceneWidths[128]={" + ",".join(str(round(font.getlength(chr(c)))) if c >= 32 else "0" for c in range(128)) + "};\n")
@@ -60,7 +50,8 @@ def color(value):
     return (value >> 16 & 255, value >> 8 & 255, value & 255)
 
 truncated = []
-for path in sorted(output.glob("*.jsonl")):
+frames = [path for path in sorted(output.glob("*.jsonl")) if path.name != "manifest.jsonl"]
+for path in frames:
     image = Image.new("RGB", (466 * scale, 466 * scale), "black")
     draw = ImageDraw.Draw(image)
     for line in path.read_text().splitlines():
@@ -74,9 +65,9 @@ for path in sorted(output.glob("*.jsonl")):
             patch = Image.new("RGB", (w, h))
             patch.putdata([((p >> 11) * 255 // 31, (p >> 5 & 63) * 255 // 63, (p & 31) * 255 // 31) for p in pixels])
             image.paste(patch.resize((w * scale, h * scale), Image.Resampling.NEAREST), (x * scale, y * scale))
-        elif kind == "circle":
+        elif kind in ("circle", "ring"):
             x, y, radius, rgb = values
-            draw.ellipse(((x-radius)*scale, (y-radius)*scale, (x+radius)*scale, (y+radius)*scale), fill=color(rgb))
+            draw.ellipse(((x-radius)*scale, (y-radius)*scale, (x+radius)*scale, (y+radius)*scale), **({"fill": color(rgb)} if kind == "circle" else {"outline": color(rgb), "width": scale}))
         elif kind == "line":
             x0, y0, x1, y1, radius, rgb = values
             draw.line((x0*scale, y0*scale, x1*scale, y1*scale), fill=color(rgb), width=max(1, round(radius*2*scale)))
@@ -119,11 +110,9 @@ def sheet(name, frames):
     result.save(output/name)
 
 if scene:
-    sheet("scene.png", [("scene-0-0", "Casa"), ("scene-1-0", "Tasca"), ("scene-2-0", "Strumenti"),
-          ("system", "Sistema"), ("settings", "Impostazioni"), ("charging", "In carica")])
-    sheet("scene-settings.png", [("settings-section-0", "Display"), ("settings-section-1", "Audio"),
-          ("settings-audio-2", "Audio · pagina 2"), ("slider-0", "Slider invariato"),
-          ("slider-5", "Colori"), ("notice", "Avvisi uniformi")])
+    sheet("scene.png", [("home-0-0-180", "Grid"), ("home-1-0-180", "Carousel"),
+          ("home-2-0-180", "List"), ("home-3-0-180", "Radial"),
+          ("home-custom-0", "Custom order"), ("home-status-2", "Arc fallback")])
 elif quick:
     sheet("quick-settings.png", [("quick-off", "Disattivato"), ("quick-on", "Silenzio completo"),
           ("quick-pending", "Salvataggio dopo la nota"), ("quick-failed", "Errore di salvataggio"),
@@ -144,6 +133,6 @@ else:
         ("timer-running", "Timer in corso"), ("timer-done", "Tempo scaduto"),
         ("stopwatch-running", "Cronometro e giri"), ("controls", "Comandi del quadrante")])
 (output/"truncation.json").write_text(json.dumps(truncated, ensure_ascii=False, indent=2))
-print(f"Rendered {len(list(output.glob('*.jsonl')))} production views in {output}; truncated labels: {len(truncated)}")
+print(f"Rendered {len(frames)} production views in {output}; truncated labels: {len(truncated)}")
 if truncated:
     print(json.dumps(truncated, ensure_ascii=False))

@@ -1,6 +1,6 @@
 # Installazione e aggiornamenti
 
-[English](SETUP.md) · [Home](../README.it.md)
+[English](SETUP.md) · [Home](../../README.it.md)
 
 Servono StopWatch **C152**, cavo USB dati, Git e Python 3.11+ con venv/pip. Per il Companion: macOS, Xcode, un Team Apple e iPhone con iOS 17+. Home Assistant e Spotify non servono per compilare o usare le funzioni autonome.
 
@@ -28,7 +28,7 @@ Per installare Microclick senza cancellare note:
 
 Segui il comando di upload stampato, attendi `[audio-store] pronto=1 cache=1` e ricarica il firmware normale. L’installer sostituisce soltanto l’archivio audio dopo verifica; se manca spazio non elimina dati. In assenza di Microclick restano i toni di ripiego.
 
-Abbina il [Companion](../ios/README.it.md) da Sistema → iPhone e scegli lingua e fuso in Impostazioni → Lingua e fuso orario. I nuovi dispositivi usano inglese/UTC; le configurazioni precedenti italiano/Roma. I fusi elencati applicano l’ora legale, ma non costituiscono l’intero database IANA.
+Abbina il [Companion](../../README.it.md) da Sistema → Telefono e scegli lingua e fuso in Impostazioni → Lingua e fuso orario. I nuovi dispositivi usano inglese/UTC; le configurazioni precedenti italiano/Roma. I fusi elencati applicano l’ora legale, ma non costituiscono l’intero database IANA.
 
 Configura Wi-Fi 2,4 GHz dal telefono o da Sistema → Browser Wi-Fi: il QR collega alla rete temporanea; il portale usa utente `stopwatch` e password casuale sul display. Il portale permette anche di scegliere lingua e fuso.
 

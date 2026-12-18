@@ -74,19 +74,19 @@ Use the same brightness, timeout, network conditions, sound setting and starting
 
 Acceptance targets should be set from these measured baselines. No mA draw, battery lifetime, angular accuracy or absence of runtime leaks is claimed from host tests alone.
 
-## Whole-suite findings
+## Whole-suite findings at v0.2.0-beta.1
 
-The full sweep of 19 Python firmware checks found 17 passing and two pre-existing legacy failures outside the changed power/IMU logic:
+The beta audit sweep of 19 Python firmware checks found 17 passing and two pre-existing legacy failures outside the changed power/IMU logic:
 
 - `documentation_test.py`: imported `firmware/docs/SETUP.it.md` links to `../README.it.md`, absent in the imported firmware subtree. Other legacy iOS/relative links need a coordinated documentation migration/check across the new repository layout.
 - `home_animation_test.py`: its desktop renderer aliases Arduino `String` to `std::string` and cannot compile current production drawing code (`String(int)` and other newer operations). Its layout/name expectations also predate the current launcher. Update the renderer shim and fixtures rather than treating this as evidence of a firmware compiler failure. Current scene/router, label-bound and launcher configuration checks pass separately.
 
-These two checks are not silently skipped or counted as passing. Their detailed logs remain private in the local audit output directory. Before calling the entire repository verification clean, repair those legacy docs/render tests and rerun them. Successful firmware builds, supported host suites and Android checks do not replace the physical profiling matrix above.
+For v1.0.0 both failures were repaired: documentation links target the new repository layout, and the Home renderer now calls the current production scene API with an Arduino-compatible host String shim. The updated regression checks 227 frames across four layouts, all sixteen normal modules, sparse/custom catalogs and live/status data. The host arc path deliberately exercises sprite-allocation failure; actual rotated glyph rendering still needs a device check. All nineteen Python checks now run from `tools/verify.py` and CI. The v1 sweep passes **19/19**. These repairs do not replace the physical profiling matrix above.
 
 ## Validation snapshot
 
 - Full, minimal and LAB firmware builds passed locally. Full build reports about **98,504 bytes static RAM (30.1%)** and **2,750,671 bytes firmware (65.6% of the 4MiB slot)**. These are build figures, not runtime free memory or current draw.
 - Portable host verification passes, including IMU angles/calibration/motion/free-fall/invalid-data tests, clock residency/wraparound, microphone demand and worker-result failure handling, plus the previous GPIO/IR model, resource and power-menu tests.
 - Existing power, quiet, scene, localization and Android runtime/unit tests pass. Android debug/release lint, signed release APK build and native-library alignment checks pass; 17 Android tests, no failures or skips.
-- The independent Python sweep is **17/19 passing**, with the legacy documentation and Home renderer failures detailed above. The main verifier did not include those legacy scripts; update their fixtures/paths and include the maintained checks in CI before declaring every repository check green.
+- At v1.0.0, the independent Python sweep and main verifier pass **19/19**, including the repaired documentation and production Home-render regressions.
 - Real idle current, measured battery lifetime, runtime heap/stack under maximum load, repeated BLE role switching, and physical IMU axis/zero accuracy remain unverified. No new flash was performed during this audit.
