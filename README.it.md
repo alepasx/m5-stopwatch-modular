@@ -82,6 +82,7 @@ Per i prossimi interventi: [priorità dopo la v1](docs/ROADMAP.md), con misure d
 ## Sviluppo
 
 ```sh
+python3 -m pip install -r firmware/requirements-dev.txt
 python3 tools/verify.py --firmware
 cd android
 ./gradlew testDebugUnitTest lintDebug assembleDebug

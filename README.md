@@ -103,6 +103,7 @@ To add a native page, implement `modular::Page` in its own folder, register its 
 ## Verify and contribute
 
 ```sh
+python3 -m pip install -r firmware/requirements-dev.txt
 python3 tools/verify.py --firmware
 cd android
 ./gradlew testDebugUnitTest lintDebug assembleDebug

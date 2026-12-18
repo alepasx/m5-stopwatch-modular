@@ -5,6 +5,7 @@ Keep stable module IDs and protocol compatibility. Add pages using `docs/MODULES
 Before a patch:
 
 ```sh
+python3 -m pip install -r firmware/requirements-dev.txt
 python3 tools/verify.py --firmware
 cd android
 ./gradlew testDebugUnitTest lintDebug assembleDebug

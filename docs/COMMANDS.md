@@ -138,6 +138,7 @@ APK: `android/app/build/outputs/apk/release/app-release.apk` from the repository
 Set `JAVA_HOME` to your JDK 21 installation, put its `bin` directory on `PATH`, and set `ANDROID_HOME` to the SDK root. From the repository root:
 
 ```sh
+.venv/bin/python -m pip install -r firmware/requirements-dev.txt
 .venv/bin/python tools/verify.py --firmware --android --release
 .venv/bin/python firmware/tests/power_test.py
 .venv/bin/python firmware/tests/quiet_test.py

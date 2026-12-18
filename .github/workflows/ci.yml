@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install platformio==6.2.0
+      - run: python -m pip install -r firmware/requirements-dev.txt
       - uses: actions/cache@v4
         with:
           path: |
