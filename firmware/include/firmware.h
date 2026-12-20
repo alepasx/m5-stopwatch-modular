@@ -3,7 +3,7 @@
 #include <cstdint>
 
 namespace firmware {
-inline constexpr char version[]="1.0.0";
+inline constexpr char version[]="1.1.0-beta.1";
 inline constexpr uint32_t loadingDelayMs=400;
 inline bool showLoading(uint32_t now, uint32_t startedAt, bool ready) {
     return !ready && uint32_t(now-startedAt)>=loadingDelayMs;

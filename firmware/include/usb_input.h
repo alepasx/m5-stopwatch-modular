@@ -33,6 +33,7 @@ struct Report {
     std::array<uint8_t,8> bytes{};
 };
 struct Motion { uint32_t session; int x,y,wheel; };
+inline bool motionFresh(uint32_t receivedAt,uint32_t now) { return uint32_t(now-receivedAt)<=80; }
 inline bool decodeMotion(const uint8_t* bytes,size_t size,Motion& out) {
     if(size!=8 || bytes[0]!=1) return false;
     for(size_t i=5;i<8;++i) if(bytes[i]==128) return false;
@@ -114,14 +115,20 @@ public:
     bool active() const { return active_; }
     bool connected() const { return usb_; }
     bool available() const { return active_ && usb_ && phone_ && !fault_ && !release_; }
-    bool busy() const { return count_ || release_; }
+    bool busy() const { return count_ || motionPending_ || release_; }
     bool fault() const { return fault_; }
     uint32_t session() const { return session_; }
-    size_t count() const { return count_; }
+    size_t count() const { return count_ + (motionPending_ ? 1 : 0); }
     bool motion(const Motion& motion,uint32_t now) {
-        if(!available() || motion.session!=session_ || count_==maxReports) return false;
-        push(mouse(0,motion.x,motion.y,motion.wheel));
-        if(!started_) { started_=true;lastProgress_=now; }
+        if(!available() || motion.session!=session_) return false;
+        if(motionPending_ && !motionFresh(motionAt_,now)) clearMotion();
+        // One coalesced best-effort report, never a FIFO of obsolete movement.
+        const auto bound=[](int value) { return value < -127 ? -127 : value > 127 ? 127 : value; };
+        motionX_=bound(motionX_+bound(motion.x));
+        motionY_=bound(motionY_+bound(motion.y));
+        motionWheel_=bound(motionWheel_+bound(motion.wheel));
+        motionPending_=motionX_ || motionY_ || motionWheel_;
+        motionAt_=now;
         return true;
     }
     const char* accept(JsonObjectConst value,uint32_t now) {
@@ -173,13 +180,17 @@ public:
         return true;
     }
     bool next(Report& out,uint32_t now) {
+        motionSelected_=false;
+        if(motionPending_ && !motionFresh(motionAt_,now)) clearMotion();
         if(count_ && uint32_t(now-lastProgress_)>=1500) failed(now);
         if(release_) { out=release_==3?keyboard({}):release_==2?mouse(0):consumer(0);return true; }
-        if(!count_) return false;
-        out=reports_[head_];return true;
+        if(count_) { out=reports_[head_];return true; }
+        if(!motionPending_) return false;
+        out=mouse(0,motionX_,motionY_,motionWheel_);motionSelected_=true;return true;
     }
     void sent(uint32_t now) {
         if(release_) --release_;
+        else if(motionSelected_) clearMotion();
         else if(count_) { head_=(head_+1)%maxReports;--count_; }
         lastProgress_=now;if(!count_) started_=false;
     }
@@ -192,10 +203,14 @@ private:
     static Report consumer(uint16_t usage) {
         return {3,2,{uint8_t(usage&0xff),uint8_t(usage>>8),0,0,0,0,0,0}};
     }
-    void clear() { head_=count_=0;started_=false; }
+    void clearMotion() { motionPending_=motionSelected_=false;motionX_=motionY_=motionWheel_=0; }
+    void clear() { head_=count_=0;started_=false;clearMotion(); }
     void push(Report report) { reports_[(head_+count_)%maxReports]=report;++count_; }
     std::array<Report,maxReports> reports_{};
     size_t head_=0,count_=0;
+    int motionX_=0,motionY_=0,motionWheel_=0;
+    uint32_t motionAt_=0;
+    bool motionPending_=false,motionSelected_=false;
     uint32_t session_=1,lastProgress_=0;
     uint8_t release_=0;
     bool active_=false,usb_=false,phone_=false,fault_=false,started_=false;

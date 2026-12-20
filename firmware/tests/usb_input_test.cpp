@@ -32,6 +32,8 @@ int main() {
     assert(!text(std::string(97,'x'),false,strokes,count));
 
     Queue q;
+    assert(motionFresh(10,90) && !motionFresh(10,91));
+    assert(motionFresh(std::numeric_limits<uint32_t>::max()-20,10));
     Motion motion{};
     uint8_t bytes[]={1,0x78,0x56,0x34,0x12,12,252,1};
     assert(decodeMotion(bytes,sizeof(bytes),motion));
@@ -109,5 +111,30 @@ int main() {
     q.state(true,true,true,std::numeric_limits<uint32_t>::max()-20);release(q,std::numeric_limits<uint32_t>::max()-20);
     input["session"]=q.session();assert(!q.accept(input.as<JsonObjectConst>(),std::numeric_limits<uint32_t>::max()-20));
     assert(q.next(report,10) && !q.fault());q.failed(11);release(q,12);assert(q.fault() && !q.busy());
+    // Fast pointer motion is coalesced, expiring, session gated and independent
+    // of the reliable key/click FIFO. Held/release reports keep priority.
+    q.state(false,true,true,1999);release(q,1999);
+    q.state(true,true,true,2000);release(q,2000);
+    for(int i=0;i<1000;++i) assert(q.motion({q.session(),10,-10,0},2001));
+    assert(q.count()==1 && q.busy());
+    report=take(q,2002);assert(report.id==2 && int8_t(report.bytes[1])==127 && int8_t(report.bytes[2])==-127);
+    assert(!q.busy());
+    assert(q.motion({q.session(),10,20,0},2010));
+    assert(!q.next(report,2091) && !q.busy() && !q.fault());
+    assert(q.motion({q.session(),100,0,0},2100));
+    assert(q.motion({q.session(),1,0,0},2181));
+    report=take(q,2181);assert(int8_t(report.bytes[1])==1);
+    assert(q.motion({q.session(),4,5,0},2200));
+    input=command(q,R"({"kind":"click","button":"left"})");assert(!q.accept(input.as<JsonObjectConst>(),2200));
+    assert(q.count()==3);assert(take(q,2200).bytes[0]==1);assert(take(q,2201).bytes[0]==0);
+    report=take(q,2202);assert(report.id==2 && report.bytes[1]==4 && report.bytes[2]==5);
+    assert(q.motion({q.session(),1,2,0},2210));
+    const auto motionSession=q.session();q.state(false,true,true,2211);release(q,2211);
+    assert(!q.next(report,2212) && !q.motion({motionSession,1,1,0},2212));
+    q.state(true,true,true,2300);release(q,2300);
+    input=command(q,R"({"kind":"text","layout":"us"})");input["text"]=std::string(96,'x');
+    assert(!q.accept(input.as<JsonObjectConst>(),2300));
+    assert(q.motion({q.session(),1,1,0},2300));q.failed(2301);release(q,2301);
+    assert(!q.busy() && !q.next(report,2302));
     std::cout<<"USB input: layout, validation, ordering, backpressure, session gates and release passed\n";
 }

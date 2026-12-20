@@ -29,6 +29,9 @@ class BleConnection(private val context: Context) {
     private var gatt: BluetoothGatt? = null
     private var rx: BluetoothGattCharacteristic? = null
     private var tx: BluetoothGattCharacteristic? = null
+    private var mouseRx: BluetoothGattCharacteristic? = null
+    private val writeLock = Mutex()
+    private var writingId: UUID? = null
     private var mtu = 23
     private var nextId = 1
     private val requests = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
@@ -43,6 +46,7 @@ class BleConnection(private val context: Context) {
     private val serviceId = UUID.fromString("75f3a100-9e9a-4b9c-9d73-c85f44e6a001")
     private val rxId = UUID.fromString("75f3a101-9e9a-4b9c-9d73-c85f44e6a001")
     private val txId = UUID.fromString("75f3a102-9e9a-4b9c-9d73-c85f44e6a001")
+    private val mouseId = UUID.fromString("75f3a103-9e9a-4b9c-9d73-c85f44e6a001")
     private val cccd = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     private fun update(message: String, ready: Boolean = false) { mutableState.value = mutableState.value.copy(message = message, connected = ready) }
     private val scan = object : ScanCallback() {
@@ -86,35 +90,86 @@ class BleConnection(private val context: Context) {
     }
     fun disconnect(stopForeground: Boolean=true) {
         generation++;reconnect = false; timeout?.let { handler.removeCallbacks(it) };timeout = null
-        gatt?.disconnect();gatt?.close();gatt = null;rx = null;tx = null;framer.reset();mtu = 23
+        gatt?.disconnect();gatt?.close();gatt = null;rx = null;tx = null;mouseRx = null;framer.reset();mtu = 23
         requests.values.forEach { it.completeExceptionally(IllegalStateException("Device disconnected")) };requests.clear()
         writeCompletion?.completeExceptionally(IllegalStateException("Device disconnected"));writeCompletion = null
         update("Disconnected");if(stopForeground) context.stopService(Intent(context, ConnectionService::class.java))
     }
     suspend fun request(op: String, data: JSONObject = JSONObject()): JSONObject = requestLock.withLock {
         check(state.value.connected) { "Connect your StopWatch first" }
+        val expectedGeneration = generation
         val id = nextId++; val response = CompletableDeferred<JSONObject>();requests[id] = response
         val bytes = (JSONObject().put("id", id).put("op", op).put("data", data).toString() + "\n").toByteArray(Charsets.UTF_8)
         require(bytes.size <= 12_288) { "Request too large" }
         try {
             withTimeout(20_000) {
-                withContext(Dispatchers.Main.immediate) {
-                    var offset = 0
-                    while (offset < bytes.size) {
-                        val part = bytes.copyOfRange(offset, minOf(bytes.size, offset + minOf(512, mtu - 3)))
-                        val written = CompletableDeferred<Unit>();writeCompletion = written
-                        val activeGatt = checkNotNull(gatt); val characteristic = checkNotNull(rx)
-                        val ok = if (Build.VERSION.SDK_INT >= 33) activeGatt.writeCharacteristic(characteristic, part, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
-                        else { characteristic.value = part; characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT; @Suppress("DEPRECATION") activeGatt.writeCharacteristic(characteristic) }
-                        check(ok) { "Bluetooth write rejected" };withTimeout(6_000) { written.await() };offset += part.size
+                withContext(Dispatchers.Main.immediate + NonCancellable) {
+                    try {
+                        withTimeout(20_000) {
+                            var offset = 0
+                            while (offset < bytes.size) {
+                                check(generation == expectedGeneration) { "Device connection changed" }
+                                val part = bytes.copyOfRange(offset, minOf(bytes.size, offset + minOf(512, mtu - 3)))
+                                write(checkNotNull(rx), part, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT, expectedGeneration)
+                                offset += part.size
+                            }
+                        }
+                    } catch (e: Exception) {
+                        // A partial JSON line cannot be retried on the same link.
+                        if (generation == expectedGeneration) disconnect()
+                        throw e
                     }
                 }
                 val reply = response.await()
                 check(reply.optBoolean("ok")) { reply.optString("error", "Request failed") }
                 reply.optJSONObject("data") ?: JSONObject()
             }
-        } finally { requests.remove(id);writeCompletion = null }
+        } finally { requests.remove(id) }
     }
+    val supportsPointer: Boolean get() = mouseRx != null
+
+    fun pointerPriority(active: Boolean) {
+        gatt?.requestConnectionPriority(if (active) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
+    }
+
+    suspend fun sendMotion(packet: ByteArray) {
+        require(packet.size == 8 && packet[0] == 1.toByte())
+        check(state.value.connected) { "Device disconnected" }
+        write(checkNotNull(mouseRx) { "Update firmware for the fast pointer channel" }, packet,
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE, generation, SystemClock.elapsedRealtime() + 80)
+    }
+
+    // Android permits one outstanding GATT write. Pointer packets share this short
+    // lock with JSON chunks, but never wait for the JSON request/reply round trip.
+    private suspend fun write(characteristic: BluetoothGattCharacteristic, bytes: ByteArray, type: Int, expectedGeneration: Long, deadline: Long = Long.MAX_VALUE) {
+        withContext(Dispatchers.Main.immediate) {
+            writeLock.withLock {
+                check(generation == expectedGeneration) { "Device connection changed" }
+                if (SystemClock.elapsedRealtime() > deadline) return@withLock
+                val activeGatt = checkNotNull(gatt)
+                val written = CompletableDeferred<Unit>()
+                writeCompletion = written; writingId = characteristic.uuid
+                try {
+                    val accepted = if (Build.VERSION.SDK_INT >= 33)
+                        activeGatt.writeCharacteristic(characteristic, bytes, type) == BluetoothStatusCodes.SUCCESS
+                    else {
+                        characteristic.value = bytes; characteristic.writeType = type
+                        activeGatt.writeCharacteristic(characteristic)
+                    }
+                    check(accepted) { "Bluetooth write rejected" }
+                    // Finish the local-stack callback even if a screen is closed;
+                    // otherwise a late callback could complete a subsequent write.
+                    withContext(NonCancellable) {
+                        try { withTimeout(6_000) { written.await() } }
+                        catch (e: TimeoutCancellationException) { disconnect(); throw e }
+                    }
+                } finally {
+                    if (writeCompletion === written) { writeCompletion = null; writingId = null }
+                }
+            }
+        }
+    }
+
     private fun receive(bytes: ByteArray) {
         try { for (line in framer.accept(bytes)) {
             val json = JSONObject(line)
@@ -138,7 +193,7 @@ class BleConnection(private val context: Context) {
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { handler.post {
             if (g != gatt) return@post
             if (status != 0) { disconnect();update("Service discovery failed");return@post }
-            val service = g.getService(serviceId);rx = service?.getCharacteristic(rxId);tx = service?.getCharacteristic(txId)
+            val service = g.getService(serviceId);rx = service?.getCharacteristic(rxId);tx = service?.getCharacteristic(txId);mouseRx = service?.getCharacteristic(mouseId)
             val notify = tx;val descriptor = notify?.getDescriptor(cccd)
             if (rx == null || notify == null || descriptor == null) { disconnect();update("Incompatible firmware");return@post }
             if(!g.setCharacteristicNotification(notify,true)) {disconnect();update("Could not enable device notifications");return@post}
@@ -150,7 +205,7 @@ class BleConnection(private val context: Context) {
             if (status == 0) { retryCount=0;timeout?.let { handler.removeCallbacks(it) };update("Connected securely", true) }
             else { disconnect();update("Pairing or subscription failed ($status)") }
         } }
-        override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) { if (g == gatt) { if (status == 0) writeCompletion?.complete(Unit) else writeCompletion?.completeExceptionally(IllegalStateException("BLE write failed ($status)")) } }
+        override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) { handler.post { if (g == gatt && characteristic.uuid == writingId) { if (status == 0) writeCompletion?.complete(Unit) else writeCompletion?.completeExceptionally(IllegalStateException("BLE write failed ($status)")) } } }
         @Deprecated("Legacy callback") override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) { @Suppress("DEPRECATION") val bytes = characteristic.value?.clone() ?: return;handler.post { if (g == gatt) receive(bytes) } }
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) { handler.post { if (g == gatt) receive(value) } }
     }

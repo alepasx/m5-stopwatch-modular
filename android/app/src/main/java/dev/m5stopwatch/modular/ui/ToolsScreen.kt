@@ -5,13 +5,11 @@ import android.media.MediaPlayer
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -210,15 +208,9 @@ import java.util.Locale
 }
 @Composable private fun UsbScreen(repo: DeviceRepository) {
     var text by rememberSaveable {mutableStateOf("")};var italian by rememberSaveable {mutableStateOf(true)}
-    val scope=rememberCoroutineScope();val connected by repo.connection.state.collectAsStateWithLifecycle()
     Section(tr("USB remote","Telecomando USB"),tr("Connect the M5 to your computer with a data cable, then open USB Bridge. Slide mode also works without the phone.","Collega l'M5 al computer con un cavo dati, poi apri Ponte USB. La modalità Slide funziona anche senza telefono.")) {
         Action(tr("Open USB Bridge","Apri Ponte USB")) {repo.openPage("usb")}
-        Surface(Modifier.fillMaxWidth().height(180.dp).pointerInput(connected.connected) {
-            var pending: Job?=null
-            detectDragGestures { change,amount -> change.consume()
-                if(connected.connected && pending?.isActive!=true) pending=scope.launch {runCatching {repo.usb(JSONObject().put("kind","move").put("x",amount.x.toInt().coerceIn(-127,127)).put("y",amount.y.toInt().coerceIn(-127,127)).put("wheel",0))}}
-            }
-        },color=MaterialTheme.colorScheme.surfaceVariant,shape=MaterialTheme.shapes.large) {Box(contentAlignment=androidx.compose.ui.Alignment.Center) {Text(tr("Drag to move the pointer","Trascina per muovere il puntatore"))}}
+        UsbPointerControls(repo)
         for(button in listOf("left","right")) Action(tr("$button click","Clic $button")) {repo.usbAction(JSONObject().put("kind","click").put("button",button))}
         for(wheel in listOf(-3,3)) Action(if(wheel<0) tr("Scroll down","Scorri giù") else tr("Scroll up","Scorri su")) {repo.usbAction(JSONObject().put("kind","move").put("x",0).put("y",0).put("wheel",wheel))}
         Editor(tr("Type on computer","Scrivi sul computer"),text,{text=it.take(96)});Toggle(tr("Italian keyboard layout","Layout tastiera italiano"),italian,{italian=it})

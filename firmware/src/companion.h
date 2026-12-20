@@ -41,7 +41,7 @@ public:
 
 private:
     struct Packet { uint32_t session; uint16_t size; uint8_t bytes[512]; };
-    struct MousePacket { uint32_t session; uint8_t bytes[8]; };
+    struct MousePacket { uint32_t session,receivedAt; uint8_t bytes[8]; };
     void onConnect(BLEServer*, ble_gap_conn_desc*) override;
     void onDisconnect(BLEServer*, ble_gap_conn_desc*) override;
     void onWrite(BLECharacteristic*, ble_gap_conn_desc*) override;

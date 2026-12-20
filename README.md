@@ -12,6 +12,10 @@ M5 StopWatch Modular is community firmware for the **M5Stack StopWatch C152**, p
 
 **Version 1.0.0** brings the modular launcher, Android companion and expanded electronics workbench into the stable channel. Battery percentage remains an approximate voltage-based estimate; battery life has not been measured. Key/FIDO is excluded from normal firmware and remains LAB-only. See [validation status](docs/STATUS.md) for physical checks still pending. The cartoon above is an illustration, not a firmware screenshot; this is not an official M5Stack product.
 
+## Development preview: USB pointer
+
+This branch prepares **1.1.0-beta.1** with a faster USB touchpad and a gyroscope air mouse in Android **Tools → USB**. The latest published stable remains v1.0.0; these changes need real phone/M5/PC latency and sensor testing. See [setup, grips and test procedure](docs/USB-POINTER.md).
+
 ## Install in a few steps
 
 1. Download the APK and firmware from [release v1.0.0](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v1.0.0), under **Assets**. Sign into GitHub if the repository is private.

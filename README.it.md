@@ -6,6 +6,10 @@
 
 Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**. **v1.0.0** porta launcher modulare, app e banco elettronico nel canale stabile. La batteria resta una stima da tensione, l'autonomia non è misurata e Key/FIDO è esclusa dalla build normale (solo LAB). Le prove fisiche ancora necessarie sono elencate in [Status](docs/STATUS.md). L'immagine cartoon è un'illustrazione, non uno screenshot; il progetto non è un prodotto ufficiale M5Stack.
 
+## Anteprima di sviluppo: puntatore USB
+
+Questo branch prepara **1.1.0-beta.1**: touchpad USB più rapido e air mouse tramite giroscopio in Android **Tools → USB**. L'ultima stabile pubblicata resta v1.0.0; servono prove di latenza e sensori con telefono/M5/PC reali. [Istruzioni e impugnature](docs/USB-POINTER.md).
+
 ## Installazione rapida
 
 Scarica i file da [release v1.0.0 → Assets](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v1.0.0). Se la repository è privata, accedi prima a GitHub. Collega l'M5 tramite un cavo USB dati e sostituisci la porta se necessario:

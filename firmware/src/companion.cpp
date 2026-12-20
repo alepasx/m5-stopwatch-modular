@@ -191,7 +191,7 @@ void Companion::onWrite(BLECharacteristic* characteristic, ble_gap_conn_desc*) {
     const String value = characteristic->getValue();
     if(characteristic==mouseRx_) {
         if(!connected() || value.length()!=8) return;
-        MousePacket packet{};packet.session=session_;
+        MousePacket packet{};packet.session=session_;packet.receivedAt=millis();
         memcpy(packet.bytes,value.c_str(),8);
         // Motion is best effort; never disconnect the authenticated phone for a busy pointer queue.
         xQueueSend(mousePackets_,&packet,0);
@@ -426,7 +426,8 @@ void Companion::update() {
     if (!connected() || !subscribed_) return;
     MousePacket mousePacket;
     while(xQueueReceive(mousePackets_,&mousePacket,0)==pdTRUE)
-        if(mousePacket.session==transferSession_) usb_.motion(mousePacket.bytes,sizeof(mousePacket.bytes));
+        if(mousePacket.session==transferSession_ && usb_input::motionFresh(mousePacket.receivedAt,millis()))
+            usb_.motion(mousePacket.bytes,sizeof(mousePacket.bytes));
     // A new request may arrive while the previous reply's note event is draining.
     while (response_.isEmpty() && xQueueReceive(packets_, &rxPacket_, 0) == pdTRUE) {
         if (rxPacket_.session != transferSession_) continue;
