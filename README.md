@@ -10,7 +10,7 @@
 
 M5 StopWatch Modular is community firmware for the **M5Stack StopWatch C152**, paired with a native **Android 9+** companion. It brings a UserDemo-inspired launcher to the services from StopWatch, with independent native pages, editable layouts and a portfolio badge you can update from your phone.
 
-**Version 1.0.0** brings the modular launcher, Android companion and expanded electronics workbench into the stable channel. Battery percentage remains an approximate voltage-based estimate; battery life has not been measured. Key/FIDO is excluded from normal firmware and remains LAB-only. See [validation status](docs/STATUS.md) for physical checks still pending. The cartoon above is an illustration, not a firmware screenshot; this is not an official M5Stack product.
+**Version 1.0.0** brings the modular launcher, Android companion and expanded electronics workbench into the stable channel. Battery percentage remains an approximate voltage-based estimate; battery life has not been measured. Key/FIDO is excluded from normal firmware and remains LAB-only. See [validation status](docs/STATUS.md) for physical checks still pending. The banner above composites a hardware photo with a rendered firmware Home screen; this is not an official M5Stack product.
 
 ## Development preview: USB pointer
 
