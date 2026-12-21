@@ -1,6 +1,6 @@
-# USB touchpad and air mouse (test branch)
+# USB touchpad and air mouse
 
-Test build **1.1.0-beta.1**, Android version code **7**, on `feature/usb-air-mouse`; these changes are not in the published v1.0.0 APK. Android 9+ remains supported. Physical latency, directions and phone-specific sensor behavior still need a real phone/M5/PC test.
+Included in stable **1.1.0**, Android version code **8**, after positive user testing. Android 9+ remains supported. Broader physical latency and phone/PC compatibility measurements remain pending.
 
 ## Use
 

@@ -1,5 +1,11 @@
 # Validation status
 
+## Current stable v1.1.0 — 21 December 2026
+
+Android version code **8**, release certificate unchanged. Promotes the faster USB pointer and gyroscope air mouse after positive user testing of the flashed beta. Includes all normal v1.0.0 features. See [release notes](RELEASE-1.1.0.md). Automated verification covers 29 Android tests, host models and nineteen Python regressions; measured latency/current, broader compatibility and fixture validation remain pending. No new flash is part of stable packaging.
+
+The entries below preserve prior version-specific verification history.
+
 Current stable release: **1.0.0**, Android version code **6**. Includes all normal v0.1.0 features and the expanded electronics workbench, buzzer/power menu, IMU level/acceleration and resource-audit fixes from v0.2.0-beta.1. See [release notes](RELEASE-1.0.0.md), [wiring](TEST-BOARD.md), [audit](FIRMWARE-AUDIT.md) and [next priorities](ROADMAP.md).
 
 ## v1.0.0 verification — 18 December 2026

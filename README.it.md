@@ -4,15 +4,15 @@
 
 <p align="center"><img src="assets/hero.png" alt="M5 StopWatch Modular" width="100%"></p>
 
-Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**. **v1.0.0** porta launcher modulare, app e banco elettronico nel canale stabile. La batteria resta una stima da tensione, l'autonomia non è misurata e Key/FIDO è esclusa dalla build normale (solo LAB). Le prove fisiche ancora necessarie sono elencate in [Status](docs/STATUS.md). Il banner sopra unisce una foto dell'hardware a un render della schermata Home del firmware; il progetto non è un prodotto ufficiale M5Stack.
+Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**. **v1.1.0** porta launcher modulare, app e banco elettronico nel canale stabile. La batteria resta una stima da tensione, l'autonomia non è misurata e Key/FIDO è esclusa dalla build normale (solo LAB). Le prove fisiche ancora necessarie sono elencate in [Status](docs/STATUS.md). Il banner sopra unisce una foto dell'hardware a un render della schermata Home del firmware; il progetto non è un prodotto ufficiale M5Stack.
 
-## Anteprima di sviluppo: puntatore USB
+## Touchpad USB e air mouse
 
-Questo branch prepara **1.1.0-beta.1**: touchpad USB più rapido e air mouse tramite giroscopio in Android **Tools → USB**. L'ultima stabile pubblicata resta v1.0.0; servono prove di latenza e sensori con telefono/M5/PC reali. [Istruzioni e impugnature](docs/USB-POINTER.md).
+La stabile v1.1.0 include touchpad più rapido e air mouse tramite giroscopio in **Tools → USB**, dopo la prova positiva della beta. [Istruzioni e impugnature](docs/USB-POINTER.md). Restano confronti su più telefoni/PC e misure di latenza e consumi.
 
 ## Installazione rapida
 
-Scarica i file da [release v1.0.0 → Assets](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v1.0.0). Se la repository è privata, accedi prima a GitHub. Collega l'M5 tramite un cavo USB dati e sostituisci la porta se necessario:
+Scarica i file da [release v1.1.0 → Assets](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v1.1.0). Se la repository è privata, accedi prima a GitHub. Collega l'M5 tramite un cavo USB dati e sostituisci la porta se necessario:
 
 ```sh
 python3 -m venv .venv
@@ -20,18 +20,18 @@ python3 -m venv .venv
 mkdir -p backups
 .venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 read-flash 0 0x1000000 backups/original-flash.bin
 # Solo prima installazione da un altro firmware:
-.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-1.0.0-factory.bin
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-1.1.0-factory.bin
 ```
 
 Per aggiornare un'installazione Modular con partizioni corrispondenti e app0, usa invece il solo firmware senza cancellare impostazioni o archivio:
 
 ```sh
-.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-1.0.0-firmware.bin
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-1.1.0-firmware.bin
 ```
 
 Su Windows usa `.venv\Scripts\python.exe`. Non usare l'immagine factory per gli aggiornamenti ordinari. Per problemi di reset/connessione, recupero, comandi completi e build consulta [COMMANDS.md](docs/COMMANDS.md). Archivio e suoni si inizializzano al primo avvio.
 
-Sul telefono apri **`m5-stopwatch-modular-1.0.0.apk`**: è una **release firmata, non debuggabile**, con chiave privata esclusa da Git. Il certificato pubblico è allegato alla release. Per passare dalla vecchia APK debug devi esportare i dati dell'app, disinstallarla e installare la release; gli aggiornamenti ufficiali successivi manterranno la stessa firma. Poi apri **Sistema → Telefono** sull'M5 e abbina il companion.
+Sul telefono apri **`m5-stopwatch-modular-1.1.0.apk`**: è una **release firmata, non debuggabile**, con chiave privata esclusa da Git. Il certificato pubblico è allegato alla release. Per passare dalla vecchia APK debug devi esportare i dati dell'app, disinstallarla e installare la release; gli aggiornamenti ufficiali successivi manterranno la stessa firma. Poi apri **Sistema → Telefono** sull'M5 e abbina il companion.
 
 ## Realizzato con
 

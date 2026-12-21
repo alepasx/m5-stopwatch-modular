@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/hero.png" alt="M5 StopWatch Modular — your watch, your pages, your portfolio" width="100%"></p>
 <p align="center">
-  <img alt="Version: 1.0.0" src="https://img.shields.io/badge/release-1.0.0-b6e9da">
+  <img alt="Version: 1.1.0" src="https://img.shields.io/badge/release-1.1.0-b6e9da">
   <img alt="Android 9+" src="https://img.shields.io/badge/Android-9%2B-b6e9da">
   <img alt="ESP32-S3" src="https://img.shields.io/badge/ESP32--S3-M5Stack_C152-84b9ff">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-84b9ff"></a>
@@ -10,15 +10,15 @@
 
 M5 StopWatch Modular is community firmware for the **M5Stack StopWatch C152**, paired with a native **Android 9+** companion. It brings a UserDemo-inspired launcher to the services from StopWatch, with independent native pages, editable layouts and a portfolio badge you can update from your phone.
 
-**Version 1.0.0** brings the modular launcher, Android companion and expanded electronics workbench into the stable channel. Battery percentage remains an approximate voltage-based estimate; battery life has not been measured. Key/FIDO is excluded from normal firmware and remains LAB-only. See [validation status](docs/STATUS.md) for physical checks still pending. The banner above composites a hardware photo with a rendered firmware Home screen; this is not an official M5Stack product.
+**Version 1.1.0** brings the modular launcher, Android companion and expanded electronics workbench into the stable channel. Battery percentage remains an approximate voltage-based estimate; battery life has not been measured. Key/FIDO is excluded from normal firmware and remains LAB-only. See [validation status](docs/STATUS.md) for physical checks still pending. The banner above composites a hardware photo with a rendered firmware Home screen; this is not an official M5Stack product.
 
-## Development preview: USB pointer
+## USB touchpad and air mouse
 
-This branch prepares **1.1.0-beta.1** with a faster USB touchpad and a gyroscope air mouse in Android **Tools → USB**. The latest published stable remains v1.0.0; these changes need real phone/M5/PC latency and sensor testing. See [setup, grips and test procedure](docs/USB-POINTER.md).
+Stable v1.1.0 includes the faster USB touchpad and optional gyroscope air mouse in **Tools → USB**, following positive user testing. See [setup and grips](docs/USB-POINTER.md). Broader phone/PC coverage, measured latency and power profiling remain open.
 
 ## Install in a few steps
 
-1. Download the APK and firmware from [release v1.0.0](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v1.0.0), under **Assets**. Sign into GitHub if the repository is private.
+1. Download the APK and firmware from [release v1.1.0](https://github.com/alepasx/m5-stopwatch-modular/releases/tag/v1.1.0), under **Assets**. Sign into GitHub if the repository is private.
 2. **Back up the M5 before your first installation.** With Python and a USB data cable, install esptool, then flash the downloaded image:
 
 ```sh
@@ -27,18 +27,18 @@ python3 -m venv .venv
 mkdir -p backups
 .venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 read-flash 0 0x1000000 backups/original-flash.bin
 # First installation from another firmware ONLY:
-.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-1.0.0-factory.bin
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 m5-stopwatch-modular-1.1.0-factory.bin
 ```
 
 For an **existing Modular installation** using the matching partition table and app0, update with the firmware-only file instead; this preserves NVS and LittleFS:
 
 ```sh
-.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-1.0.0-firmware.bin
+.venv/bin/python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x10000 m5-stopwatch-modular-1.1.0-firmware.bin
 ```
 
 Replace the port with your own. On Windows use `.venv\Scripts\python.exe`. If reset/connection fails, see the [1200-baud download and reboot commands](docs/COMMANDS.md#usb-download-mode-quirk-and-reboot). Do not use the factory image for an ordinary update. Storage and the sound pack initialize automatically on first boot.
 
-3. On Android 9+, download **`m5-stopwatch-modular-1.0.0.apk`**, open it, and allow installation from your browser. This is a **signed, non-debuggable release APK**. Its private release key is kept outside Git; the public certificate fingerprint is attached to the release. Switching from the previous debug APK requires exporting app data and uninstalling the old app first; later official release APKs can update normally.
+3. On Android 9+, download **`m5-stopwatch-modular-1.1.0.apk`**, open it, and allow installation from your browser. This is a **signed, non-debuggable release APK**. Its private release key is kept outside Git; the public certificate fingerprint is attached to the release. Switching from the previous debug APK requires exporting app data and uninstalling the old app first; later official release APKs can update normally.
 4. Open **System → Phone** on the watch, enable pairing, then connect from the app and enter the displayed code.
 
 Full commands, recovery, signing, source builds and publishing are in [COMMANDS.md](docs/COMMANDS.md); the release also includes `INSTALL.txt`, `BUILD-INFO.json` and `SHA256SUMS`.
