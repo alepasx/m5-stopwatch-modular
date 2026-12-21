@@ -4,7 +4,7 @@
 
 <p align="center"><img src="assets/hero.png" alt="M5 StopWatch Modular" width="100%"></p>
 
-Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**. **v1.0.0** porta launcher modulare, app e banco elettronico nel canale stabile. La batteria resta una stima da tensione, l'autonomia non è misurata e Key/FIDO è esclusa dalla build normale (solo LAB). Le prove fisiche ancora necessarie sono elencate in [Status](docs/STATUS.md). L'immagine cartoon è un'illustrazione, non uno screenshot; il progetto non è un prodotto ufficiale M5Stack.
+Firmware per **M5Stack StopWatch C152** e companion nativo **Android 9+**. **v1.0.0** porta launcher modulare, app e banco elettronico nel canale stabile. La batteria resta una stima da tensione, l'autonomia non è misurata e Key/FIDO è esclusa dalla build normale (solo LAB). Le prove fisiche ancora necessarie sono elencate in [Status](docs/STATUS.md). Il banner sopra unisce una foto dell'hardware a un render della schermata Home del firmware; il progetto non è un prodotto ufficiale M5Stack.
 
 ## Installazione rapida
 
